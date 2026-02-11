@@ -1,0 +1,19 @@
+{
+  "name": "aram-stats",
+  "version": "1.0.0",
+  "description": "ARAM champion stats with auto champ select detection",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.0",
+    "league-connect": "^6.0.0-rc13",
+    "node-fetch": "^2.7.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^34.0.0"
+  }
+}

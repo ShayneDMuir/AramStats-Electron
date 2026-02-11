@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARAM Stats</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <h1>ARAM Stats</h1>
+            <div id="connection-status" class="status disconnected">
+                <span class="dot"></span>
+                <span class="status-text">Waiting for League Client...</span>
+            </div>
+        </div>
+        <div class="header-right">
+            <span id="reroll-count" class="rerolls hidden">Rerolls: 0</span>
+            <button id="refresh-btn" class="btn">Refresh Stats</button>
+        </div>
+    </header>
+
+    <main>
+        <div id="suggestion-banner" class="suggestion hidden">
+            <span id="suggestion-icon"></span>
+            <span id="suggestion-text"></span>
+        </div>
+
+        <div id="champ-select-view" class="view hidden">
+            <button id="back-to-tierlist-btn" class="btn back-btn hidden">&larr; Back to Tier List</button>
+            <div class="your-champ-section">
+                <h2>Your Champion</h2>
+                <div id="your-champ" class="your-champ-card"></div>
+                <div id="build-section" class="build-section hidden">
+                    <h3>Recommended Builds</h3>
+                    <div id="build-items" class="builds-container"></div>
+                    <div id="skill-order" class="skill-order"></div>
+                </div>
+            </div>
+            <div class="bench-section">
+                <h2>Bench (Available Swaps)</h2>
+                <div id="bench-champs" class="champion-row"></div>
+            </div>
+            <div class="teams-section">
+                <div class="team">
+                    <h2>Your Team</h2>
+                    <div id="my-team-comp" class="team-comp"></div>
+                    <div id="my-team" class="champion-row"></div>
+                </div>
+                <div class="team">
+                    <h2>Enemy Team</h2>
+                    <div id="their-team-comp" class="team-comp"></div>
+                    <div id="their-team" class="champion-row"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tier-list-view" class="view hidden">
+            <div class="tier-filters">
+                <button class="tier-btn active" data-tier="all">All</button>
+                <button class="tier-btn" data-tier="S">S</button>
+                <button class="tier-btn" data-tier="A">A</button>
+                <button class="tier-btn" data-tier="B">B</button>
+                <button class="tier-btn" data-tier="C">C</button>
+                <button class="tier-btn" data-tier="D">D</button>
+            </div>
+            <div id="tier-list" class="tier-grid"></div>
+        </div>
+
+        <div id="champ-detail-view" class="view hidden">
+            <button id="back-btn" class="btn back-btn">&larr; Back to Tier List</button>
+            <div id="detail-champ" class="detail-champ"></div>
+            <div id="detail-build" class="detail-build">
+                <h3>Recommended Builds</h3>
+                <div id="detail-build-items" class="builds-container"></div>
+                <div id="detail-skill-order" class="skill-order"></div>
+            </div>
+        </div>
+
+        <div id="loading-view" class="view">
+            <div class="loading-spinner"></div>
+            <p>Loading champion data...</p>
+        </div>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>

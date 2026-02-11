@@ -1,0 +1,427 @@
+let champions = {};
+let allTiersCache = null;
+let currentFilter = 'all';
+let ws;
+let currentBuildChampId = null;
+
+const champSelectView = document.getElementById('champ-select-view');
+const tierListView = document.getElementById('tier-list-view');
+const loadingView = document.getElementById('loading-view');
+const connectionStatus = document.getElementById('connection-status');
+const statusText = connectionStatus.querySelector('.status-text');
+const myTeamEl = document.getElementById('my-team');
+const theirTeamEl = document.getElementById('their-team');
+const benchChampsEl = document.getElementById('bench-champs');
+const yourChampEl = document.getElementById('your-champ');
+const tierListEl = document.getElementById('tier-list');
+const refreshBtn = document.getElementById('refresh-btn');
+const suggestionBanner = document.getElementById('suggestion-banner');
+const suggestionText = document.getElementById('suggestion-text');
+const suggestionIcon = document.getElementById('suggestion-icon');
+const rerollCount = document.getElementById('reroll-count');
+const buildSection = document.getElementById('build-section');
+const buildItemsEl = document.getElementById('build-items');
+const champDetailView = document.getElementById('champ-detail-view');
+const detailChampEl = document.getElementById('detail-champ');
+const detailBuildItemsEl = document.getElementById('detail-build-items');
+const backBtn = document.getElementById('back-btn');
+const backToTierlistBtn = document.getElementById('back-to-tierlist-btn');
+
+function connectWS() {
+    ws = new WebSocket(`ws://${location.host}`);
+    ws.onmessage = (event) => {
+        const { type, data } = JSON.parse(event.data);
+        if (type === 'lcu:status') {
+            connectionStatus.className = data.connected ? 'status connected' : 'status disconnected';
+            statusText.textContent = data.connected ? 'Connected to League Client' : 'Waiting for League Client...';
+        } else if (type === 'champ-select:update') {
+            showView('champ-select');
+            backToTierlistBtn.classList.add('hidden');
+            document.querySelector('.bench-section').classList.remove('hidden');
+            document.querySelector('.teams-section').classList.remove('hidden');
+            renderChampSelect(data);
+        } else if (type === 'champ-select:end') {
+            // Keep showing your champion + builds so you can reference during loading/game
+            hideSuggestion();
+            rerollCount.classList.add('hidden');
+            backToTierlistBtn.classList.remove('hidden');
+            document.querySelector('.bench-section').classList.add('hidden');
+            document.querySelector('.teams-section').classList.add('hidden');
+        }
+    };
+    ws.onclose = () => setTimeout(connectWS, 2000);
+}
+
+async function init() {
+    const champRes = await fetch('/api/champions');
+    champions = await champRes.json();
+
+    const tiersRes = await fetch('/api/tiers');
+    allTiersCache = await tiersRes.json();
+
+    showView('tier-list');
+    renderTierList();
+    connectWS();
+}
+
+function showView(name) {
+    champSelectView.classList.toggle('hidden', name !== 'champ-select');
+    tierListView.classList.toggle('hidden', name !== 'tier-list');
+    champDetailView.classList.toggle('hidden', name !== 'champ-detail');
+    loadingView.classList.toggle('hidden', name !== 'loading');
+}
+
+function showSuggestion(suggestion) {
+    suggestionBanner.className = `suggestion ${suggestion.action}`;
+    const icons = { swap: '>>>', consider: '~', keep: '<<<', wait: '...' };
+    suggestionIcon.textContent = icons[suggestion.action] || '';
+    suggestionText.textContent = suggestion.message;
+}
+
+function hideSuggestion() {
+    suggestionBanner.className = 'suggestion hidden';
+}
+
+function getTierInfo(championId) {
+    const data = allTiersCache[championId];
+    if (data && data.tier) return data.tier;
+    return { winRate: 50, pickRate: 0, tier: 'B' };
+}
+
+function createChampionCard(championId, opts = {}) {
+    const card = document.createElement('div');
+    card.className = 'champion-card';
+    if (opts.isLocal) card.classList.add('local-player');
+    if (opts.isBestSwap) card.classList.add('best-swap');
+
+    const champ = champions[championId];
+    if (!champ || championId === 0) {
+        card.classList.add('no-champion');
+        card.innerHTML = '<div class="champ-name">Picking...</div>';
+        return card;
+    }
+
+    const tier = getTierInfo(championId);
+    const tierClass = `tier-${tier.tier.toLowerCase()}`;
+
+    card.innerHTML = `
+        <img src="${champ.icon}" alt="${champ.name}" loading="lazy">
+        <div class="champ-name">${champ.name}</div>
+        <span class="tier-badge ${tierClass}">${tier.tier}</span>
+        <div class="win-rate ${tierClass}">${tier.winRate}%</div>
+        <div class="pick-rate">${tier.pickRate}% pick</div>
+    `;
+    return card;
+}
+
+function renderBuildsInto(container, builds) {
+    container.innerHTML = '';
+    if (!builds || builds.length === 0) return false;
+    for (const build of builds) {
+        const row = document.createElement('div');
+        row.className = 'build-row';
+
+        const label = document.createElement('div');
+        label.className = 'build-label';
+        label.textContent = build.buildName;
+        row.appendChild(label);
+
+        const itemsContainer = document.createElement('div');
+        itemsContainer.className = 'build-items';
+        for (let i = 0; i < build.items.length; i++) {
+            const item = build.items[i];
+            if (i > 0) {
+                const arrow = document.createElement('span');
+                arrow.className = 'build-arrow';
+                arrow.textContent = '\u203A';
+                itemsContainer.appendChild(arrow);
+            }
+            const el = document.createElement('div');
+            el.className = 'build-item';
+            el.innerHTML = `
+                <img src="${item.icon}" alt="${item.name}" loading="lazy">
+                <div class="item-tooltip">${item.name}</div>
+            `;
+            itemsContainer.appendChild(el);
+        }
+        row.appendChild(itemsContainer);
+        container.appendChild(row);
+    }
+    return true;
+}
+
+function renderSkillOrder(container, skillOrder) {
+    if (!skillOrder) { container.innerHTML = ''; return; }
+    const makeKey = (k) => `<span class="skill-key skill-${k}">${k}</span>`;
+    const makeArrow = () => `<span class="skill-arrow">\u203A</span>`;
+
+    const first3 = skillOrder.first3.split(' ').map(makeKey).join(makeArrow());
+    const maxParts = skillOrder.maxOrder.split(' > ').map(makeKey).join(makeArrow());
+
+    container.innerHTML = `
+        <div>
+            <span class="skill-label">Levels 1-3</span>
+            <div class="skill-sequence">${first3}</div>
+        </div>
+        <div>
+            <span class="skill-label">Max Order</span>
+            <div class="skill-sequence">${maxParts}</div>
+        </div>
+    `;
+}
+
+async function fetchBuild(championId) {
+    if (championId === currentBuildChampId) return;
+    currentBuildChampId = championId;
+    try {
+        const res = await fetch(`/api/build/${championId}`);
+        const data = await res.json();
+        if (renderBuildsInto(buildItemsEl, data.builds)) {
+            renderSkillOrder(document.getElementById('skill-order'), data.skillOrder);
+            buildSection.classList.remove('hidden');
+        } else {
+            buildSection.classList.add('hidden');
+        }
+    } catch (e) {
+        console.error('Failed to fetch build:', e);
+        buildSection.classList.add('hidden');
+    }
+}
+
+async function showChampDetail(championId) {
+    const champ = champions[championId];
+    if (!champ) return;
+    const tier = getTierInfo(championId);
+    const tierClass = `tier-${tier.tier.toLowerCase()}`;
+
+    detailChampEl.innerHTML = `
+        <img src="${champ.icon}" alt="${champ.name}">
+        <div>
+            <div class="detail-name">${champ.name}</div>
+            <div class="detail-wr ${tierClass}">
+                <span class="tier-badge ${tierClass}">${tier.tier} Tier</span>
+                ${tier.winRate}% Win Rate &middot; ${tier.pickRate}% Pick Rate
+            </div>
+        </div>
+    `;
+
+    detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading builds...</div>';
+    showView('champ-detail');
+
+    try {
+        const res = await fetch(`/api/build/${championId}`);
+        const data = await res.json();
+        renderBuildsInto(detailBuildItemsEl, data.builds);
+        renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder);
+    } catch (e) {
+        detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Could not load builds</div>';
+    }
+}
+
+// Damage type overrides for champions whose primary tag doesn't reflect their damage
+const AP_CHAMPIONS = new Set([
+    'Akali','Diana','Ekko','Evelynn','Fizz','Katarina','LeBlanc','Nidalee','Elise',  // AP assassins
+    'Mordekaiser','Singed','Rumble','Lillia','Gwen','Sylas',                          // AP fighters
+    'Amumu','Galio','Maokai','Nunu','Zac',                                            // AP tanks
+]);
+const MIXED_CHAMPIONS = new Set([
+    'Corki','Kaisa','Shyvana','Jax','Volibear','Udyr','TwistedFate',
+]);
+
+function getDamageType(champ) {
+    if (!champ) return 'unknown';
+    if (AP_CHAMPIONS.has(champ.id)) return 'ap';
+    if (MIXED_CHAMPIONS.has(champ.id)) return 'mixed';
+    const primary = champ.tags && champ.tags[0];
+    if (primary === 'Mage' || primary === 'Support') return 'ap';
+    if (primary === 'Marksman' || primary === 'Assassin' || primary === 'Fighter') return 'ad';
+    if (primary === 'Tank') return 'mixed';
+    return 'ad';
+}
+
+function getRole(champ) {
+    if (!champ || !champ.tags) return 'Unknown';
+    return champ.tags[0] || 'Unknown';
+}
+
+function renderTeamComp(container, championIds) {
+    const champs = championIds.map(id => champions[id]).filter(Boolean);
+    if (champs.length === 0) { container.innerHTML = ''; return; }
+
+    // Damage distribution
+    let ap = 0, ad = 0, mixed = 0;
+    for (const c of champs) {
+        const dmg = getDamageType(c);
+        if (dmg === 'ap') ap++;
+        else if (dmg === 'ad') ad++;
+        else mixed++;
+    }
+    const total = champs.length;
+    const apPct = Math.round(ap / total * 100);
+    const adPct = Math.round(ad / total * 100);
+    const mixedPct = 100 - apPct - adPct;
+
+    // Role counts
+    const roles = {};
+    for (const c of champs) {
+        const role = getRole(c);
+        roles[role] = (roles[role] || 0) + 1;
+    }
+
+    const roleOrder = ['Tank', 'Fighter', 'Mage', 'Assassin', 'Marksman', 'Support'];
+    const roleColors = {
+        Tank: '#4a9eff', Fighter: '#e8703a', Mage: '#9b59b6',
+        Assassin: '#e74c3c', Marksman: '#2ecc71', Support: '#f1c40f',
+    };
+    const roleTags = roleOrder
+        .filter(r => roles[r])
+        .map(r => `<span class="role-tag" style="color:${roleColors[r]};border-color:${roleColors[r]}40;background:${roleColors[r]}15">${roles[r]} ${r}</span>`)
+        .join('');
+
+    container.innerHTML = `
+        <div class="damage-bar-container">
+            <div class="damage-bar">
+                ${apPct > 0 ? `<div class="damage-segment ap" style="width:${apPct}%">${ap > 0 ? ap + ' AP' : ''}</div>` : ''}
+                ${mixedPct > 0 ? `<div class="damage-segment mixed" style="width:${mixedPct}%">${mixed > 0 ? mixed + ' Mix' : ''}</div>` : ''}
+                ${adPct > 0 ? `<div class="damage-segment ad" style="width:${adPct}%">${ad > 0 ? ad + ' AD' : ''}</div>` : ''}
+            </div>
+        </div>
+        <div class="role-tags">${roleTags}</div>
+    `;
+}
+
+function renderChampSelect(session) {
+    // Your champion
+    const you = session.myTeam.find(p => p.isLocalPlayer);
+    const yourChampId = you ? you.championId : 0;
+    const yourChamp = champions[yourChampId];
+    const yourTier = getTierInfo(yourChampId);
+
+    yourChampEl.innerHTML = '';
+    if (yourChamp && yourChampId !== 0) {
+        const tierClass = `tier-${yourTier.tier.toLowerCase()}`;
+        yourChampEl.innerHTML = `
+            <img src="${yourChamp.icon}" alt="${yourChamp.name}">
+            <div class="champ-info">
+                <div class="champ-name">${yourChamp.name}</div>
+                <div class="champ-wr ${tierClass}">
+                    <span class="tier-badge ${tierClass}">${yourTier.tier} Tier</span>
+                    ${yourTier.winRate}% WR &middot; ${yourTier.pickRate}% Pick
+                </div>
+            </div>
+        `;
+        fetchBuild(yourChampId);
+    } else {
+        yourChampEl.innerHTML = '<div class="champ-info"><div class="champ-name">Waiting for champion...</div></div>';
+        buildSection.classList.add('hidden');
+        currentBuildChampId = null;
+    }
+
+    // Suggestion (computed server-side)
+    if (session.suggestion) {
+        showSuggestion(session.suggestion);
+    }
+
+    // Bench champions
+    const benchIds = (session.benchChampions || []).map(b => b.championId).filter(id => id > 0);
+    benchChampsEl.innerHTML = '';
+    if (benchIds.length > 0) {
+        const bestId = session.benchRanked && session.benchRanked.length > 0
+            ? session.benchRanked[0].championId : null;
+        const shouldHighlight = session.suggestion && session.suggestion.action !== 'keep';
+
+        for (const id of benchIds) {
+            const card = createChampionCard(id, { isBestSwap: shouldHighlight && id === bestId });
+            benchChampsEl.appendChild(card);
+        }
+    } else {
+        benchChampsEl.innerHTML = '<div style="color:#666; font-size:13px;">No bench champions yet</div>';
+    }
+
+    // Rerolls
+    if (session.rerollsRemaining > 0) {
+        rerollCount.textContent = `Rerolls: ${session.rerollsRemaining}`;
+        rerollCount.classList.remove('hidden');
+    } else {
+        rerollCount.classList.add('hidden');
+    }
+
+    // Team (excluding you)
+    myTeamEl.innerHTML = '';
+    for (const player of session.myTeam) {
+        if (player.isLocalPlayer) continue;
+        myTeamEl.appendChild(createChampionCard(player.championId));
+    }
+
+    // Enemy
+    theirTeamEl.innerHTML = '';
+    if (session.theirTeam.length > 0) {
+        for (const player of session.theirTeam) {
+            theirTeamEl.appendChild(createChampionCard(player.championId));
+        }
+    } else {
+        theirTeamEl.innerHTML = '<div style="color:#666; font-size:13px;">Not visible yet</div>';
+    }
+
+    // Team composition summaries
+    const myTeamIds = session.myTeam.map(p => p.championId).filter(id => id > 0);
+    const theirTeamIds = session.theirTeam.map(p => p.championId).filter(id => id > 0);
+    renderTeamComp(document.getElementById('my-team-comp'), myTeamIds);
+    renderTeamComp(document.getElementById('their-team-comp'), theirTeamIds);
+}
+
+function renderTierList() {
+    if (!allTiersCache) return;
+    tierListEl.innerHTML = '';
+
+    const entries = Object.entries(allTiersCache)
+        .filter(([id, data]) => data.champion)
+        .map(([id, data]) => ({ id, ...data }))
+        .sort((a, b) => (b.tier?.winRate || 50) - (a.tier?.winRate || 50));
+
+    for (const entry of entries) {
+        if (currentFilter !== 'all' && entry.tier?.tier !== currentFilter) continue;
+        const card = document.createElement('div');
+        card.className = 'champion-card';
+        const tierClass = `tier-${(entry.tier?.tier || 'b').toLowerCase()}`;
+        card.innerHTML = `
+            <img src="${entry.champion.icon}" alt="${entry.champion.name}" loading="lazy">
+            <div class="champ-name">${entry.champion.name}</div>
+            <span class="tier-badge ${tierClass}">${entry.tier?.tier || 'B'}</span>
+            <div class="win-rate ${tierClass}">${entry.tier?.winRate || 50}%</div>
+            <div class="pick-rate">${entry.tier?.pickRate || 0}% pick</div>
+        `;
+        card.addEventListener('click', () => showChampDetail(parseInt(entry.id)));
+        tierListEl.appendChild(card);
+    }
+}
+
+refreshBtn.addEventListener('click', async () => {
+    refreshBtn.textContent = 'Refreshing...';
+    refreshBtn.disabled = true;
+    try {
+        const res = await fetch('/api/tiers');
+        allTiersCache = await res.json();
+        renderTierList();
+    } catch (e) { console.error('Refresh failed:', e); }
+    refreshBtn.textContent = 'Refresh Stats';
+    refreshBtn.disabled = false;
+});
+
+backBtn.addEventListener('click', () => showView('tier-list'));
+backToTierlistBtn.addEventListener('click', () => {
+    backToTierlistBtn.classList.add('hidden');
+    currentBuildChampId = null;
+    showView('tier-list');
+});
+
+document.querySelectorAll('.tier-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.tier-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.tier;
+        renderTierList();
+    });
+});
+
+init();
