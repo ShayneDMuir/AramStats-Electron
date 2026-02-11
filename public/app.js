@@ -121,10 +121,19 @@ function renderBuildsInto(container, builds) {
         const row = document.createElement('div');
         row.className = 'build-row';
 
+        const labelRow = document.createElement('div');
+        labelRow.className = 'build-label-row';
         const label = document.createElement('div');
         label.className = 'build-label';
         label.textContent = build.buildName;
-        row.appendChild(label);
+        labelRow.appendChild(label);
+        if (build.pickRate) {
+            const stats = document.createElement('div');
+            stats.className = 'build-stats';
+            stats.innerHTML = `<span class="build-pick-rate">${build.pickRate}% pick</span><span class="build-win-rate">${build.winRate}% wr</span>`;
+            labelRow.appendChild(stats);
+        }
+        row.appendChild(labelRow);
 
         const itemsContainer = document.createElement('div');
         itemsContainer.className = 'build-items';

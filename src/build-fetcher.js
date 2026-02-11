@@ -81,47 +81,26 @@ class BuildFetcher {
 
         const html = await res.text();
 
-        // Extract all item IDs from image URLs
-        const itemPattern = /item\/(\d{4,5})\.png/g;
-        const allItems = [];
-        let match;
-        while ((match = itemPattern.exec(html)) !== null) {
-            allItems.push(match[1]);
-        }
+        // Parse table rows - each <tr> contains items + pick rate + win rate
+        const rows = html.match(/<tr class="te.*?<\/tr>/gs) || [];
+        if (rows.length === 0) throw new Error(`No build rows found for ${slug}`);
 
-        if (allItems.length === 0) throw new Error(`No items found for ${slug}`);
-
-        // Items appear duplicated (SSR + hydration), take first half
-        const items = allItems.slice(0, Math.ceil(allItems.length / 2));
-
-        // Filter to completed items only (gold >= 2500, not boots)
-        const coreItems = items.filter(id => this.completedItems.has(id));
-
-        // Group into builds of 3, deduplicating within each build and across builds
         const builds = [];
-        const seenBuilds = new Set();
-        let i = 0;
-        while (i < coreItems.length && builds.length < 3) {
-            const build = [];
-            const seen = new Set();
-            while (build.length < 3 && i < coreItems.length) {
-                if (!seen.has(coreItems[i])) {
-                    seen.add(coreItems[i]);
-                    build.push(coreItems[i]);
-                }
-                i++;
-            }
-            if (build.length === 3) {
-                // Deduplicate identical builds (same items regardless of order)
-                const buildKey = [...build].sort().join(',');
-                if (!seenBuilds.has(buildKey)) {
-                    seenBuilds.add(buildKey);
-                    builds.push(build);
-                }
-            }
+        for (const row of rows) {
+            const items = [...row.matchAll(/item\/(\d{4,5})\.png/g)].map(m => m[1]);
+            // Core builds have exactly 3 items
+            if (items.length !== 3) continue;
+
+            const pcts = [...row.matchAll(/([\d.]+)<!-- -->%/g)].map(m => parseFloat(m[1]));
+            const pickRate = pcts[0] || 0;
+            const winRate = pcts[1] || 0;
+
+            builds.push({ items, pickRate, winRate });
+            if (builds.length >= 5) break;
         }
 
-        return builds; // array of arrays of item IDs
+        if (builds.length === 0) throw new Error(`No core builds found for ${slug}`);
+        return builds;
     }
 
     resolveItemIds(itemIds) {
@@ -139,9 +118,10 @@ class BuildFetcher {
 
         const champId = champ.id; // e.g. "Ahri"
 
-        // Check cache
+        // Check cache (invalidate old format entries that stored arrays of arrays)
         const cached = this.cache[champId];
-        if (cached && (Date.now() - cached.timestamp) < CACHE_TTL && cached.builds) {
+        if (cached && (Date.now() - cached.timestamp) < CACHE_TTL && cached.builds
+            && cached.builds[0] && typeof cached.builds[0] === 'object' && !Array.isArray(cached.builds[0])) {
             return this.formatResult(cached.builds, champId);
         }
 
@@ -163,7 +143,7 @@ class BuildFetcher {
             const rawBuilds = await this.fetchFromOpgg(champId);
             if (rawBuilds.length === 0) throw new Error('No builds parsed');
 
-            // Cache raw item IDs
+            // Cache builds with pick/win rates
             this.cache[champId] = { builds: rawBuilds, timestamp: Date.now() };
             this.saveCache();
 
@@ -179,9 +159,11 @@ class BuildFetcher {
     }
 
     formatResult(rawBuilds, champId) {
-        const builds = rawBuilds.map((itemIds, idx) => ({
+        const builds = rawBuilds.map((build, idx) => ({
             buildName: `Build ${idx + 1}`,
-            items: this.resolveItemIds(itemIds),
+            items: this.resolveItemIds(build.items),
+            pickRate: build.pickRate || 0,
+            winRate: build.winRate || 0,
         }));
 
         // Get skill order from hardcoded data (op.gg doesn't easily expose this)
