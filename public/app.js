@@ -477,7 +477,15 @@ async function showProfile() {
         const data = await res.json();
 
         if (!data.stats || Object.keys(data.stats).length === 0) {
-            champsEl.innerHTML = '<div style="color:#666;font-size:13px;">No personal stats yet. Connect to League Client and ensure RIOT_API_KEY is set in .env to fetch your match history.</div>';
+            champsEl.innerHTML = `<div style="color:#666;font-size:13px;">No personal stats yet. Connect to League Client to fetch your match history.</div>
+                <button id="profile-refresh-btn" class="btn" style="margin-top:12px;">Fetch My Stats</button>`;
+            const prBtn = document.getElementById('profile-refresh-btn');
+            if (prBtn) prBtn.addEventListener('click', async () => {
+                prBtn.textContent = 'Fetching...';
+                prBtn.disabled = true;
+                await fetch('/api/profile/refresh', { method: 'POST' });
+                showProfile();
+            });
             return;
         }
 

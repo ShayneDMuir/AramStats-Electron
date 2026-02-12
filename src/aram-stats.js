@@ -187,6 +187,45 @@ class AramStats {
         return this.matchHistory;
     }
 
+    // Process match data from LCU client (no API key needed)
+    processMatches(matches) {
+        const champStats = {};
+        for (const m of matches) {
+            const champId = m.championId;
+            if (!champStats[champId]) {
+                champStats[champId] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0 };
+            }
+            const s = champStats[champId];
+            s.games++;
+            if (m.win) s.wins++;
+            s.kills += m.kills;
+            s.deaths += m.deaths;
+            s.assists += m.assists;
+            s.damage += m.damage;
+        }
+
+        this.personalStats = {};
+        for (const [champId, stats] of Object.entries(champStats)) {
+            this.personalStats[champId] = {
+                games: stats.games,
+                wins: stats.wins,
+                winRate: Math.round((stats.wins / stats.games) * 100),
+                avgKda: stats.deaths > 0 ? ((stats.kills + stats.assists) / stats.deaths).toFixed(2) : 'Perfect',
+                avgKills: (stats.kills / stats.games).toFixed(1),
+                avgDeaths: (stats.deaths / stats.games).toFixed(1),
+                avgAssists: (stats.assists / stats.games).toFixed(1),
+                avgDamage: Math.round(stats.damage / stats.games)
+            };
+        }
+
+        this.matchHistory = matches.sort((a, b) => b.date - a.date);
+
+        fs.writeFileSync(PERSONAL_CACHE, JSON.stringify(this.personalStats, null, 2));
+        fs.writeFileSync(MATCH_HISTORY_CACHE, JSON.stringify(this.matchHistory, null, 2));
+        console.log(`Personal stats updated (${matches.length} games saved)`);
+        return matches.length;
+    }
+
     async refreshPersonalStats(puuid) {
         console.log('Fetching ARAM match history...');
         try {

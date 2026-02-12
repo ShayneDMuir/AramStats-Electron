@@ -36,16 +36,17 @@ function startServer() {
 
     lcuClient.on('connected', () => {
         broadcast('lcu:status', { connected: true });
-        // Auto-refresh personal stats if API key is set
-        if (process.env.RIOT_API_KEY) {
-            setTimeout(async () => {
-                const puuid = lcuClient.getCurrentPuuid();
-                if (puuid && Object.keys(aramStats.getPersonalStats()).length === 0) {
-                    console.log('Auto-refreshing personal stats...');
-                    await aramStats.refreshPersonalStats(puuid);
+        // Auto-refresh personal stats from LCU match history
+        setTimeout(async () => {
+            if (Object.keys(aramStats.getPersonalStats()).length === 0) {
+                console.log('Auto-refreshing personal stats from LCU...');
+                const matches = await lcuClient.getAramMatchHistory(100);
+                if (matches.length > 0) {
+                    aramStats.processMatches(matches);
+                    console.log(`Loaded ${matches.length} ARAM games from League Client`);
                 }
-            }, 2000);
-        }
+            }
+        }, 2000);
     });
     lcuClient.on('disconnected', () => broadcast('lcu:status', { connected: false }));
     lcuClient.on('champ-select', (session) => {
@@ -81,20 +82,21 @@ function startServer() {
     expressApp.get('/api/profile', (req, res) => {
         const stats = aramStats.getPersonalStats();
         const matchHistory = aramStats.getMatchHistory();
-        res.json({ stats, matchHistory, summonerName: null });
+        const summonerName = lcuClient.getSummonerName();
+        res.json({ stats, matchHistory, summonerName });
     });
 
     expressApp.post('/api/profile/refresh', async (req, res) => {
-        const puuid = lcuClient.getCurrentPuuid();
-        if (!puuid) {
+        if (!lcuClient.connected) {
             return res.status(400).json({ error: 'Not connected to League Client' });
         }
-        if (!process.env.RIOT_API_KEY) {
-            return res.status(400).json({ error: 'RIOT_API_KEY not set in .env' });
-        }
         try {
-            await aramStats.refreshPersonalStats(puuid);
-            res.json({ success: true, stats: aramStats.getPersonalStats() });
+            const matches = await lcuClient.getAramMatchHistory(100);
+            if (matches.length === 0) {
+                return res.json({ success: true, count: 0, message: 'No ARAM matches found' });
+            }
+            const count = aramStats.processMatches(matches);
+            res.json({ success: true, count });
         } catch (e) {
             res.status(500).json({ error: e.message });
         }

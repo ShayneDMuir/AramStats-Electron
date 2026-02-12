@@ -7,6 +7,7 @@ class LcuClient extends EventEmitter {
         this.connected = false;
         this.currentPuuid = null;
         this.currentSummonerId = null;
+        this.summonerName = null;
         this.credentials = null;
         this.ws = null;
     }
@@ -26,6 +27,50 @@ class LcuClient extends EventEmitter {
 
     getCurrentPuuid() {
         return this.currentPuuid;
+    }
+
+    getSummonerName() {
+        return this.summonerName || null;
+    }
+
+    async getAramMatchHistory(count = 100) {
+        if (!this.currentPuuid) return [];
+        try {
+            const data = await this.lcuRequest(
+                `/lol-match-history/v1/products/lol/${this.currentPuuid}/matches?begIndex=0&endIndex=${count - 1}`
+            );
+            if (!data || !data.games || !data.games.games) return [];
+
+            // Filter to ARAM (queueId 450) and normalize
+            return data.games.games
+                .filter(g => g.queueId === 450)
+                .map(g => {
+                    // Find our participant
+                    const identity = g.participantIdentities.find(
+                        pi => pi.player && pi.player.puuid === this.currentPuuid
+                    );
+                    if (!identity) return null;
+                    const participant = g.participants.find(
+                        p => p.participantId === identity.participantId
+                    );
+                    if (!participant) return null;
+
+                    return {
+                        matchId: g.gameId,
+                        championId: participant.championId,
+                        win: participant.stats.win,
+                        kills: participant.stats.kills,
+                        deaths: participant.stats.deaths,
+                        assists: participant.stats.assists,
+                        damage: participant.stats.totalDamageDealtToChampions,
+                        date: g.gameCreation,
+                    };
+                })
+                .filter(Boolean);
+        } catch (e) {
+            console.error('LCU match history error:', e.message);
+            return [];
+        }
     }
 
     // Make a request to the LCU REST API
@@ -61,7 +106,8 @@ class LcuClient extends EventEmitter {
                         if (summoner) {
                             this.currentPuuid = summoner.puuid;
                             this.currentSummonerId = summoner.summonerId;
-                            console.log(`Logged in as: ${summoner.displayName}`);
+                            this.summonerName = summoner.displayName || summoner.gameName || null;
+                            console.log(`Logged in as: ${this.summonerName}`);
                         }
                     } catch (e) {
                         console.log('Could not get summoner info:', e.message);
