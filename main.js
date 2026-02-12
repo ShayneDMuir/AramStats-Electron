@@ -66,6 +66,19 @@ function startServer() {
         res.json(getBuildByChampionKey(champKey, dataDragon));
     });
 
+    expressApp.post('/api/refresh', async (req, res) => {
+        try {
+            // Clear build cache
+            if (buildFetcher) buildFetcher.cache = {};
+            // Fetch fresh tier data from op.gg
+            const count = await aramStats.refreshTierData();
+            res.json({ success: true, champions: count });
+        } catch (e) {
+            console.error('Refresh failed:', e.message);
+            res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
     return new Promise(async (resolve) => {
         console.log('Loading champion data...');
         await dataDragon.init();
@@ -73,6 +86,13 @@ function startServer() {
 
         buildFetcher = new BuildFetcher(dataDragon, getBuildByChampionKey);
         console.log('Build fetcher ready (will fetch from op.gg on demand)');
+
+        // Fetch live tier data on startup if no cache exists
+        if (Object.keys(aramStats.tierData).length === 0) {
+            aramStats.refreshTierData().catch(e =>
+                console.error('Initial tier fetch failed:', e.message)
+            );
+        }
 
         const port = process.env.PORT || 3000;
         server.listen(port, () => {

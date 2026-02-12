@@ -37,16 +37,16 @@ function connectWS() {
         } else if (type === 'champ-select:update') {
             showView('champ-select');
             backToTierlistBtn.classList.add('hidden');
-            document.querySelector('.bench-section').classList.remove('hidden');
-            document.querySelector('.teams-section').classList.remove('hidden');
+            document.querySelector('.bench-section').style.display = '';
+            document.querySelector('.teams-section').style.display = '';
             renderChampSelect(data);
         } else if (type === 'champ-select:end') {
             // Keep showing your champion + builds so you can reference during loading/game
             hideSuggestion();
             rerollCount.classList.add('hidden');
             backToTierlistBtn.classList.remove('hidden');
-            document.querySelector('.bench-section').classList.add('hidden');
-            document.querySelector('.teams-section').classList.add('hidden');
+            document.querySelector('.bench-section').style.display = 'none';
+            document.querySelector('.teams-section').style.display = 'none';
         }
     };
     ws.onclose = () => setTimeout(connectWS, 2000);
@@ -409,6 +409,9 @@ refreshBtn.addEventListener('click', async () => {
     refreshBtn.textContent = 'Refreshing...';
     refreshBtn.disabled = true;
     try {
+        // Refresh tier data + clear build cache on server
+        await fetch('/api/refresh', { method: 'POST' });
+        // Re-fetch updated tiers
         const res = await fetch('/api/tiers');
         allTiersCache = await res.json();
         renderTierList();
