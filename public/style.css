@@ -666,6 +666,68 @@ h2 {
 .stat-good { color: #4caf50; font-weight: 600; }
 .stat-bad { color: #e74c3c; font-weight: 600; }
 
+/* Match history */
+.profile-matches {
+    margin-top: 24px;
+}
+
+.profile-matches h2 {
+    font-size: 16px;
+    margin-bottom: 12px;
+}
+
+.match-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-left: 3px solid;
+    margin-bottom: 2px;
+    font-size: 13px;
+}
+
+.match-row.win {
+    background: rgba(76, 175, 80, 0.06);
+    border-left-color: #4caf50;
+}
+
+.match-row.loss {
+    background: rgba(231, 76, 60, 0.06);
+    border-left-color: #e74c3c;
+}
+
+.match-result {
+    font-weight: 700;
+    font-size: 14px;
+    width: 20px;
+    text-align: center;
+}
+
+.match-result.win { color: #4caf50; }
+.match-result.loss { color: #e74c3c; }
+
+.match-champ {
+    font-weight: 600;
+    color: #e0e0e0;
+    min-width: 100px;
+}
+
+.match-kda {
+    color: #ccc;
+    min-width: 80px;
+}
+
+.match-damage {
+    color: #888;
+    min-width: 90px;
+}
+
+.match-date {
+    color: #666;
+    margin-left: auto;
+    font-size: 12px;
+}
+
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: #0f0f1a; }
 ::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 3px; }

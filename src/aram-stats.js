@@ -4,6 +4,7 @@ const fetch = require('node-fetch');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const PERSONAL_CACHE = path.join(DATA_DIR, 'personal-stats.json');
+const MATCH_HISTORY_CACHE = path.join(DATA_DIR, 'match-history.json');
 const TIERS_CACHE = path.join(DATA_DIR, 'tiers-cache.json');
 
 // Op.gg tier values: 1=S, 2=A, 3=B, 4=C, 5=D
@@ -14,6 +15,7 @@ class AramStats {
         this.riotApi = riotApi;
         this.dataDragon = dataDragon;
         this.personalStats = {};
+        this.matchHistory = [];
         // championStringId -> { winRate, pickRate, tier }
         this.tierData = {};
 
@@ -23,6 +25,12 @@ class AramStats {
 
         if (fs.existsSync(PERSONAL_CACHE)) {
             this.personalStats = JSON.parse(fs.readFileSync(PERSONAL_CACHE, 'utf-8'));
+        }
+
+        if (fs.existsSync(MATCH_HISTORY_CACHE)) {
+            try {
+                this.matchHistory = JSON.parse(fs.readFileSync(MATCH_HISTORY_CACHE, 'utf-8'));
+            } catch (e) { /* ignore bad cache */ }
         }
 
         // Load cached tier data if available
@@ -175,6 +183,10 @@ class AramStats {
         return this.personalStats;
     }
 
+    getMatchHistory() {
+        return this.matchHistory;
+    }
+
     async refreshPersonalStats(puuid) {
         console.log('Fetching ARAM match history...');
         try {
@@ -182,6 +194,7 @@ class AramStats {
             console.log(`Found ${matchIds.length} ARAM matches`);
 
             const champStats = {};
+            const matches = [];
             for (let i = 0; i < matchIds.length; i++) {
                 try {
                     const match = await this.riotApi.getMatch(matchIds[i]);
@@ -200,6 +213,17 @@ class AramStats {
                     s.deaths += participant.deaths;
                     s.assists += participant.assists;
                     s.damage += participant.totalDamageDealtToChampions;
+
+                    matches.push({
+                        matchId: matchIds[i],
+                        championId: champId,
+                        win: participant.win,
+                        kills: participant.kills,
+                        deaths: participant.deaths,
+                        assists: participant.assists,
+                        damage: participant.totalDamageDealtToChampions,
+                        date: match.info.gameCreation,
+                    });
 
                     if ((i + 1) % 10 === 0) console.log(`Processed ${i + 1}/${matchIds.length} matches`);
                 } catch (e) {
@@ -221,8 +245,11 @@ class AramStats {
                 };
             }
 
+            this.matchHistory = matches.sort((a, b) => b.date - a.date);
+
             fs.writeFileSync(PERSONAL_CACHE, JSON.stringify(this.personalStats, null, 2));
-            console.log('Personal stats updated');
+            fs.writeFileSync(MATCH_HISTORY_CACHE, JSON.stringify(this.matchHistory, null, 2));
+            console.log(`Personal stats updated (${matches.length} games saved)`);
         } catch (e) {
             console.error('Error refreshing personal stats:', e.message);
         }

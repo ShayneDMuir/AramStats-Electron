@@ -80,8 +80,8 @@ function startServer() {
 
     expressApp.get('/api/profile', (req, res) => {
         const stats = aramStats.getPersonalStats();
-        const summoner = lcuClient.connected ? lcuClient.currentSummonerId : null;
-        res.json({ stats, summonerName: null });
+        const matchHistory = aramStats.getMatchHistory();
+        res.json({ stats, matchHistory, summonerName: null });
     });
 
     expressApp.post('/api/profile/refresh', async (req, res) => {

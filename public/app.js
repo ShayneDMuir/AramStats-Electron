@@ -525,6 +525,35 @@ async function showProfile() {
 
         tableHtml += '</tbody></table>';
         champsEl.innerHTML = tableHtml;
+
+        // Match history
+        const matchesEl = document.getElementById('profile-matches');
+        const history = data.matchHistory || [];
+        if (history.length > 0) {
+            let matchHtml = '<h2>Recent Games</h2>';
+            for (const m of history) {
+                const champ = champions[m.championId];
+                const champName = champ ? champ.name : 'Unknown';
+                const champIcon = champ ? champ.icon : '';
+                const resultClass = m.win ? 'win' : 'loss';
+                const resultText = m.win ? 'W' : 'L';
+                const kda = `${m.kills}/${m.deaths}/${m.assists}`;
+                const date = new Date(m.date);
+                const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+                matchHtml += `<div class="match-row ${resultClass}">
+                    <span class="match-result ${resultClass}">${resultText}</span>
+                    <img src="${champIcon}" alt="${champName}" width="32" height="32" class="profile-champ-icon">
+                    <span class="match-champ">${champName}</span>
+                    <span class="match-kda">${kda}</span>
+                    <span class="match-damage">${m.damage.toLocaleString()} dmg</span>
+                    <span class="match-date">${dateStr}</span>
+                </div>`;
+            }
+            matchesEl.innerHTML = matchHtml;
+        } else {
+            matchesEl.innerHTML = '';
+        }
     } catch (e) {
         console.error('Failed to load profile:', e);
         champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Failed to load stats</div>';
