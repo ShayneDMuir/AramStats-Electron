@@ -33,30 +33,34 @@ class LcuClient extends EventEmitter {
         return this.summonerName || null;
     }
 
-    async getAramMatchHistory(count = 100) {
+    async getAramMatchHistory() {
         if (!this.currentPuuid) return [];
-        try {
-            const data = await this.lcuRequest(
-                `/lol-match-history/v1/products/lol/${this.currentPuuid}/matches?begIndex=0&endIndex=${count - 1}`
-            );
-            if (!data || !data.games || !data.games.games) return [];
+        const ARAM_QUEUES = new Set([450, 2400]);
+        const PAGE_SIZE = 100;
+        const allMatches = [];
+        let begIndex = 0;
 
-            // Filter to ARAM (queueId 450 classic, 2400 current)
-            const ARAM_QUEUES = new Set([450, 2400]);
-            return data.games.games
-                .filter(g => ARAM_QUEUES.has(g.queueId))
-                .map(g => {
-                    // Find our participant
+        try {
+            while (true) {
+                const endIndex = begIndex + PAGE_SIZE - 1;
+                console.log(`Fetching match history ${begIndex}-${endIndex}...`);
+                const data = await this.lcuRequest(
+                    `/lol-match-history/v1/products/lol/${this.currentPuuid}/matches?begIndex=${begIndex}&endIndex=${endIndex}`
+                );
+                if (!data || !data.games || !data.games.games || data.games.games.length === 0) break;
+
+                for (const g of data.games.games) {
+                    if (!ARAM_QUEUES.has(g.queueId)) continue;
                     const identity = g.participantIdentities.find(
                         pi => pi.player && pi.player.puuid === this.currentPuuid
                     );
-                    if (!identity) return null;
+                    if (!identity) continue;
                     const participant = g.participants.find(
                         p => p.participantId === identity.participantId
                     );
-                    if (!participant) return null;
+                    if (!participant) continue;
 
-                    return {
+                    allMatches.push({
                         matchId: g.gameId,
                         championId: participant.championId,
                         win: participant.stats.win,
@@ -65,12 +69,19 @@ class LcuClient extends EventEmitter {
                         assists: participant.stats.assists,
                         damage: participant.stats.totalDamageDealtToChampions,
                         date: g.gameCreation,
-                    };
-                })
-                .filter(Boolean);
+                    });
+                }
+
+                // If we got fewer games than requested, we've reached the end
+                if (data.games.games.length < PAGE_SIZE) break;
+                begIndex += PAGE_SIZE;
+            }
+
+            console.log(`Found ${allMatches.length} ARAM games total`);
+            return allMatches;
         } catch (e) {
             console.error('LCU match history error:', e.message);
-            return [];
+            return allMatches; // Return whatever we got so far
         }
     }
 

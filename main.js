@@ -40,7 +40,7 @@ function startServer() {
         setTimeout(async () => {
             if (Object.keys(aramStats.getPersonalStats()).length === 0) {
                 console.log('Auto-refreshing personal stats from LCU...');
-                const matches = await lcuClient.getAramMatchHistory(100);
+                const matches = await lcuClient.getAramMatchHistory();
                 if (matches.length > 0) {
                     aramStats.processMatches(matches);
                     console.log(`Loaded ${matches.length} ARAM games from League Client`);
@@ -91,7 +91,7 @@ function startServer() {
             return res.status(400).json({ error: 'Not connected to League Client' });
         }
         try {
-            const matches = await lcuClient.getAramMatchHistory(100);
+            const matches = await lcuClient.getAramMatchHistory();
             if (matches.length === 0) {
                 return res.json({ success: true, count: 0, message: 'No ARAM matches found' });
             }
