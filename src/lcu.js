@@ -41,9 +41,10 @@ class LcuClient extends EventEmitter {
             );
             if (!data || !data.games || !data.games.games) return [];
 
-            // Filter to ARAM (queueId 450) and normalize
+            // Filter to ARAM (queueId 450 classic, 2400 current)
+            const ARAM_QUEUES = new Set([450, 2400]);
             return data.games.games
-                .filter(g => g.queueId === 450)
+                .filter(g => ARAM_QUEUES.has(g.queueId))
                 .map(g => {
                     // Find our participant
                     const identity = g.participantIdentities.find(
@@ -106,7 +107,7 @@ class LcuClient extends EventEmitter {
                         if (summoner) {
                             this.currentPuuid = summoner.puuid;
                             this.currentSummonerId = summoner.summonerId;
-                            this.summonerName = summoner.displayName || summoner.gameName || null;
+                            this.summonerName = summoner.gameName || summoner.displayName || null;
                             console.log(`Logged in as: ${this.summonerName}`);
                         }
                     } catch (e) {
