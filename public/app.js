@@ -1,6 +1,7 @@
 let champions = {};
 let allTiersCache = null;
 let currentFilter = 'all';
+let currentSort = 'winRate';
 let ws;
 let currentBuildChampId = null;
 
@@ -64,10 +65,15 @@ async function init() {
     connectWS();
 }
 
+const profileView = document.getElementById('profile-view');
+const profileBtn = document.getElementById('profile-btn');
+const profileBackBtn = document.getElementById('profile-back-btn');
+
 function showView(name) {
     champSelectView.classList.toggle('hidden', name !== 'champ-select');
     tierListView.classList.toggle('hidden', name !== 'tier-list');
     champDetailView.classList.toggle('hidden', name !== 'champ-detail');
+    profileView.classList.toggle('hidden', name !== 'profile');
     loadingView.classList.toggle('hidden', name !== 'loading');
 }
 
@@ -384,9 +390,16 @@ function renderTierList() {
     tierListEl.innerHTML = '';
 
     const entries = Object.entries(allTiersCache)
-        .filter(([id, data]) => data.champion)
-        .map(([id, data]) => ({ id, ...data }))
-        .sort((a, b) => (b.tier?.winRate || 50) - (a.tier?.winRate || 50));
+        .filter(([, data]) => data.champion)
+        .map(([id, data]) => ({ id, ...data }));
+
+    if (currentSort === 'winRate') {
+        entries.sort((a, b) => (b.tier?.winRate || 50) - (a.tier?.winRate || 50));
+    } else if (currentSort === 'pickRate') {
+        entries.sort((a, b) => (b.tier?.pickRate || 0) - (a.tier?.pickRate || 0));
+    } else if (currentSort === 'name') {
+        entries.sort((a, b) => (a.champion?.name || '').localeCompare(b.champion?.name || ''));
+    }
 
     for (const entry of entries) {
         if (currentFilter !== 'all' && entry.tier?.tier !== currentFilter) continue;
@@ -435,5 +448,87 @@ document.querySelectorAll('.tier-btn').forEach(btn => {
         renderTierList();
     });
 });
+
+document.querySelectorAll('.sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentSort = btn.dataset.sort;
+        renderTierList();
+    });
+});
+
+// Profile view
+profileBtn.addEventListener('click', () => showProfile());
+profileBackBtn.addEventListener('click', () => showView('tier-list'));
+
+async function showProfile() {
+    showView('profile');
+    const headerEl = document.getElementById('profile-header');
+    const summaryEl = document.getElementById('profile-summary');
+    const champsEl = document.getElementById('profile-champions');
+
+    headerEl.innerHTML = '<h2>My ARAM Stats</h2>';
+    summaryEl.innerHTML = '';
+    champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading stats...</div>';
+
+    try {
+        const res = await fetch('/api/profile');
+        const data = await res.json();
+
+        if (!data.stats || Object.keys(data.stats).length === 0) {
+            champsEl.innerHTML = '<div style="color:#666;font-size:13px;">No personal stats yet. Connect to League Client and ensure RIOT_API_KEY is set in .env to fetch your match history.</div>';
+            return;
+        }
+
+        if (data.summonerName) {
+            headerEl.innerHTML = `<h2>${data.summonerName}'s ARAM Stats</h2>`;
+        }
+
+        // Overall summary
+        let totalGames = 0, totalWins = 0;
+        const statEntries = Object.entries(data.stats);
+        for (const [, s] of statEntries) {
+            totalGames += s.games;
+            totalWins += s.wins;
+        }
+        const overallWr = totalGames > 0 ? Math.round((totalWins / totalGames) * 100) : 0;
+
+        summaryEl.innerHTML = `
+            <div class="profile-stat"><span class="profile-stat-value">${totalGames}</span><span class="profile-stat-label">Games</span></div>
+            <div class="profile-stat"><span class="profile-stat-value">${overallWr}%</span><span class="profile-stat-label">Win Rate</span></div>
+            <div class="profile-stat"><span class="profile-stat-value">${statEntries.length}</span><span class="profile-stat-label">Champions</span></div>
+        `;
+
+        // Champion table sorted by games played
+        const rows = statEntries
+            .map(([champId, s]) => ({ champId: parseInt(champId), ...s }))
+            .sort((a, b) => b.games - a.games);
+
+        let tableHtml = `<table class="profile-table">
+            <thead><tr><th></th><th>Champion</th><th>Games</th><th>Win Rate</th><th>KDA</th><th>Avg Dmg</th></tr></thead>
+            <tbody>`;
+
+        for (const row of rows) {
+            const champ = champions[row.champId];
+            if (!champ) continue;
+            const wrClass = row.winRate >= 55 ? 'stat-good' : row.winRate < 45 ? 'stat-bad' : '';
+            tableHtml += `<tr>
+                <td><img src="${champ.icon}" alt="${champ.name}" width="32" height="32" class="profile-champ-icon"></td>
+                <td>${champ.name}</td>
+                <td>${row.games}</td>
+                <td class="${wrClass}">${row.winRate}%</td>
+                <td>${row.avgKills}/${row.avgDeaths}/${row.avgAssists}</td>
+                <td>${row.avgDamage.toLocaleString()}</td>
+            </tr>`;
+        }
+
+        tableHtml += '</tbody></table>';
+        champsEl.innerHTML = tableHtml;
+    } catch (e) {
+        console.error('Failed to load profile:', e);
+        champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Failed to load stats</div>';
+    }
+}
 
 init();

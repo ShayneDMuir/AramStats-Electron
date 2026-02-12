@@ -171,6 +171,10 @@ class AramStats {
         return result;
     }
 
+    getPersonalStats() {
+        return this.personalStats;
+    }
+
     async refreshPersonalStats(puuid) {
         console.log('Fetching ARAM match history...');
         try {

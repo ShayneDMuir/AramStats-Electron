@@ -34,7 +34,19 @@ function startServer() {
         });
     }
 
-    lcuClient.on('connected', () => broadcast('lcu:status', { connected: true }));
+    lcuClient.on('connected', () => {
+        broadcast('lcu:status', { connected: true });
+        // Auto-refresh personal stats if API key is set
+        if (process.env.RIOT_API_KEY) {
+            setTimeout(async () => {
+                const puuid = lcuClient.getCurrentPuuid();
+                if (puuid && Object.keys(aramStats.getPersonalStats()).length === 0) {
+                    console.log('Auto-refreshing personal stats...');
+                    await aramStats.refreshPersonalStats(puuid);
+                }
+            }, 2000);
+        }
+    });
     lcuClient.on('disconnected', () => broadcast('lcu:status', { connected: false }));
     lcuClient.on('champ-select', (session) => {
         const you = session.myTeam.find(p => p.isLocalPlayer);
@@ -64,6 +76,28 @@ function startServer() {
             }
         }
         res.json(getBuildByChampionKey(champKey, dataDragon));
+    });
+
+    expressApp.get('/api/profile', (req, res) => {
+        const stats = aramStats.getPersonalStats();
+        const summoner = lcuClient.connected ? lcuClient.currentSummonerId : null;
+        res.json({ stats, summonerName: null });
+    });
+
+    expressApp.post('/api/profile/refresh', async (req, res) => {
+        const puuid = lcuClient.getCurrentPuuid();
+        if (!puuid) {
+            return res.status(400).json({ error: 'Not connected to League Client' });
+        }
+        if (!process.env.RIOT_API_KEY) {
+            return res.status(400).json({ error: 'RIOT_API_KEY not set in .env' });
+        }
+        try {
+            await aramStats.refreshPersonalStats(puuid);
+            res.json({ success: true, stats: aramStats.getPersonalStats() });
+        } catch (e) {
+            res.status(500).json({ error: e.message });
+        }
     });
 
     expressApp.post('/api/refresh', async (req, res) => {

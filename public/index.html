@@ -17,6 +17,7 @@
         </div>
         <div class="header-right">
             <span id="reroll-count" class="rerolls hidden">Rerolls: 0</span>
+            <button id="profile-btn" class="btn">My Stats</button>
             <button id="refresh-btn" class="btn">Refresh Stats</button>
         </div>
     </header>
@@ -57,15 +58,30 @@
         </div>
 
         <div id="tier-list-view" class="view hidden">
-            <div class="tier-filters">
-                <button class="tier-btn active" data-tier="all">All</button>
-                <button class="tier-btn" data-tier="S">S</button>
-                <button class="tier-btn" data-tier="A">A</button>
-                <button class="tier-btn" data-tier="B">B</button>
-                <button class="tier-btn" data-tier="C">C</button>
-                <button class="tier-btn" data-tier="D">D</button>
+            <div class="tier-toolbar">
+                <div class="tier-filters">
+                    <button class="tier-btn active" data-tier="all">All</button>
+                    <button class="tier-btn" data-tier="S">S</button>
+                    <button class="tier-btn" data-tier="A">A</button>
+                    <button class="tier-btn" data-tier="B">B</button>
+                    <button class="tier-btn" data-tier="C">C</button>
+                    <button class="tier-btn" data-tier="D">D</button>
+                </div>
+                <div class="sort-filters">
+                    <span class="sort-label">Sort:</span>
+                    <button class="sort-btn active" data-sort="winRate">Win Rate</button>
+                    <button class="sort-btn" data-sort="pickRate">Pick Rate</button>
+                    <button class="sort-btn" data-sort="name">Name</button>
+                </div>
             </div>
             <div id="tier-list" class="tier-grid"></div>
+        </div>
+
+        <div id="profile-view" class="view hidden">
+            <button id="profile-back-btn" class="btn back-btn">&larr; Back to Tier List</button>
+            <div id="profile-header" class="profile-header"></div>
+            <div id="profile-summary" class="profile-summary"></div>
+            <div id="profile-champions" class="profile-champions"></div>
         </div>
 
         <div id="champ-detail-view" class="view hidden">
