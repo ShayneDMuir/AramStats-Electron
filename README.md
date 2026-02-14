@@ -11,39 +11,13 @@ Electron desktop app that auto-detects League of Legends ARAM champion select an
 - **Personal stats tracking** - Tracks your ARAM match history via the League Client (kills, deaths, assists, damage, win rate per champion)
 - **Post-game grades** - Automatically captures your performance grade (D+ to S+) after each ARAM game
 
-## Setup
+## Install
 
-### Prerequisites
+Download the latest installer from the [Releases](https://github.com/ShayneDMuir/AramStats-Electron/releases) page and run it. The app auto-updates when new versions are available.
 
-- [Node.js](https://nodejs.org/) (v18+)
+### Requirements
+
 - A League of Legends installation (for LCU auto-detection)
-- Riot API key (optional, for personal stats) - set `RIOT_API_KEY` in a `.env` file
-
-### Install
-
-```bash
-npm install
-```
-
-### Configure (optional)
-
-Create a `.env` file for personal stats features:
-
-```
-RIOT_API_KEY=your-riot-api-key
-REGION=oc1
-```
-
-### Run
-
-```bash
-npm start
-```
-
-> **Note:** If running from an environment that sets `ELECTRON_RUN_AS_NODE=1` (e.g. VS Code terminal), use the included PowerShell launcher instead:
-> ```powershell
-> powershell -ExecutionPolicy Bypass -File run.ps1
-> ```
 
 ## How It Works
 
