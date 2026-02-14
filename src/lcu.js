@@ -33,13 +33,15 @@ class LcuClient extends EventEmitter {
         return this.summonerName || null;
     }
 
-    async getAramMatchHistory(knownMatchIds = null) {
+    async getAramMatchHistory() {
         if (!this.currentPuuid) return [];
         const ARAM_QUEUES = new Set([450, 2400]);
         const PAGE_SIZE = 100;
         const allMatches = [];
+        const seenIds = new Set();
         let begIndex = 0;
-        let hitKnown = false;
+        let emptyStreak = 0; // consecutive pages with no ARAM games
+        const MAX_EMPTY_PAGES = 20; // stop after 20 pages (2000 games) with no ARAM matches
 
         try {
             while (true) {
@@ -50,14 +52,11 @@ class LcuClient extends EventEmitter {
                 );
                 if (!data || !data.games || !data.games.games || data.games.games.length === 0) break;
 
+                let foundAramThisPage = false;
                 for (const g of data.games.games) {
                     if (!ARAM_QUEUES.has(g.queueId)) continue;
-
-                    // Stop if we've already cached this match
-                    if (knownMatchIds && knownMatchIds.has(g.gameId)) {
-                        hitKnown = true;
-                        break;
-                    }
+                    if (seenIds.has(g.gameId)) continue;
+                    seenIds.add(g.gameId);
 
                     const identity = g.participantIdentities.find(
                         pi => pi.player && pi.player.puuid === this.currentPuuid
@@ -68,6 +67,7 @@ class LcuClient extends EventEmitter {
                     );
                     if (!participant) continue;
 
+                    foundAramThisPage = true;
                     allMatches.push({
                         matchId: g.gameId,
                         championId: participant.championId,
@@ -80,17 +80,22 @@ class LcuClient extends EventEmitter {
                     });
                 }
 
-                if (hitKnown) break;
+                if (foundAramThisPage) {
+                    emptyStreak = 0;
+                } else {
+                    emptyStreak++;
+                    if (emptyStreak >= MAX_EMPTY_PAGES) {
+                        console.log(`No ARAM games in last ${MAX_EMPTY_PAGES} pages, stopping search`);
+                        break;
+                    }
+                }
+
                 // If we got fewer games than requested, we've reached the end
                 if (data.games.games.length < PAGE_SIZE) break;
                 begIndex += PAGE_SIZE;
             }
 
-            if (knownMatchIds && knownMatchIds.size > 0) {
-                console.log(`Found ${allMatches.length} new ARAM games`);
-            } else {
-                console.log(`Found ${allMatches.length} ARAM games total`);
-            }
+            console.log(`Found ${allMatches.length} ARAM games total`);
             return allMatches;
         } catch (e) {
             console.error('LCU match history error:', e.message);
@@ -145,9 +150,11 @@ class LcuClient extends EventEmitter {
                         this.ws = await createWebSocketConnection(this.credentials);
                         let inChampSelect = false;
 
-                        // Listen for end-of-game to capture grade
+                        // Listen for gameflow phase changes
                         this.ws.subscribe('/lol-gameflow/v1/gameflow-phase', async (phase) => {
-                            if (phase === 'EndOfGame') {
+                            if (phase === 'InProgress') {
+                                this.emit('game-start');
+                            } else if (phase === 'EndOfGame') {
                                 try {
                                     const mastery = await this.lcuRequest('/lol-end-of-game/v1/champion-mastery-updates');
                                     const eog = await this.lcuRequest('/lol-end-of-game/v1/eog-stats-block');

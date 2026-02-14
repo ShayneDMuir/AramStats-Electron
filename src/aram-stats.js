@@ -12,6 +12,71 @@ const PERSONAL_CACHE = path.join(DATA_DIR, 'personal-stats.json');
 const MATCH_HISTORY_CACHE = path.join(DATA_DIR, 'match-history.json');
 const TIERS_CACHE = path.join(DATA_DIR, 'tiers-cache.json');
 
+// Migrate data from old app-bundled location to userData on update
+function migrateOldData() {
+    if (!isPackaged) return;
+    const oldDir = path.join(__dirname, '..', 'data');
+    if (!fs.existsSync(oldDir) || oldDir === DATA_DIR) return;
+
+    const oldMatchHistory = path.join(oldDir, 'match-history.json');
+    if (!fs.existsSync(oldMatchHistory)) return;
+
+    console.log('Found old data directory, migrating...');
+    try {
+        // Merge match history — keep whichever has more unique games
+        const oldMatches = JSON.parse(fs.readFileSync(oldMatchHistory, 'utf-8'));
+        let currentMatches = [];
+        if (fs.existsSync(MATCH_HISTORY_CACHE)) {
+            try { currentMatches = JSON.parse(fs.readFileSync(MATCH_HISTORY_CACHE, 'utf-8')); } catch (e) {}
+        }
+
+        // Merge by deduplicating on matchId
+        const byId = new Map();
+        for (const m of oldMatches) byId.set(m.matchId, m);
+        for (const m of currentMatches) byId.set(m.matchId, m); // current wins ties (has newer grades etc)
+        const merged = [...byId.values()].sort((a, b) => b.date - a.date);
+
+        if (merged.length > currentMatches.length) {
+            fs.writeFileSync(MATCH_HISTORY_CACHE, JSON.stringify(merged, null, 2));
+            console.log(`Migrated match history: ${oldMatches.length} old + ${currentMatches.length} current = ${merged.length} unique games`);
+
+            // Rebuild personal stats from merged matches
+            const champStats = {};
+            for (const m of merged) {
+                const cid = m.championId;
+                if (!champStats[cid]) champStats[cid] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0 };
+                const s = champStats[cid];
+                s.games++;
+                if (m.win) s.wins++;
+                s.kills += m.kills;
+                s.deaths += m.deaths;
+                s.assists += m.assists;
+                s.damage += m.damage;
+            }
+            const personalStats = {};
+            for (const [champId, stats] of Object.entries(champStats)) {
+                personalStats[champId] = {
+                    games: stats.games,
+                    wins: stats.wins,
+                    winRate: Math.round((stats.wins / stats.games) * 100),
+                    avgKda: stats.deaths > 0 ? ((stats.kills + stats.assists) / stats.deaths).toFixed(2) : 'Perfect',
+                    avgKills: parseFloat((stats.kills / stats.games).toFixed(1)),
+                    avgDeaths: parseFloat((stats.deaths / stats.games).toFixed(1)),
+                    avgAssists: parseFloat((stats.assists / stats.games).toFixed(1)),
+                    avgDamage: Math.round(stats.damage / stats.games)
+                };
+            }
+            fs.writeFileSync(PERSONAL_CACHE, JSON.stringify(personalStats, null, 2));
+        }
+
+        // Remove old data dir so migration doesn't run again
+        fs.renameSync(oldDir, oldDir + '-migrated');
+        console.log('Migration complete');
+    } catch (e) {
+        console.error('Migration error:', e.message);
+    }
+}
+
 // Op.gg tier values: 1=S, 2=A, 3=B, 4=C, 5=D
 const OPGG_TIER_MAP = { 1: 'S', 2: 'A', 3: 'B', 4: 'C', 5: 'D' };
 
@@ -27,6 +92,8 @@ class AramStats {
         if (!fs.existsSync(DATA_DIR)) {
             fs.mkdirSync(DATA_DIR, { recursive: true });
         }
+
+        migrateOldData();
 
         if (fs.existsSync(PERSONAL_CACHE)) {
             this.personalStats = JSON.parse(fs.readFileSync(PERSONAL_CACHE, 'utf-8'));

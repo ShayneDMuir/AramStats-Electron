@@ -1,0 +1,66 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: transparent;
+    overflow: hidden;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    user-select: none;
+    -webkit-app-region: no-drag;
+}
+
+#overlay {
+    background: rgba(15, 15, 26, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 8px 12px;
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.relic-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: background 0.3s;
+}
+
+.label {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.7);
+    width: 40px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.timer {
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    min-width: 42px;
+    text-align: right;
+}
+
+/* States */
+.relic-row.available .timer {
+    color: #4ade80;
+}
+
+.relic-row.soon .timer {
+    color: #fb923c;
+}
+
+.relic-row.waiting .timer {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.relic-row.not-spawned .timer {
+    color: rgba(255, 255, 255, 0.25);
+}

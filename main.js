@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const http = require('http');
@@ -18,7 +18,10 @@ const { getBuildByChampionKey } = require('./src/aram-builds');
 const { BuildFetcher } = require('./src/build-fetcher');
 
 let mainWindow;
+let overlayWindow;
 let server;
+let gameTimePoller = null;
+let currentGameTime = null;
 
 function startServer() {
     const expressApp = express();
@@ -54,7 +57,10 @@ function startServer() {
         }, 2000);
     });
 
-    lcuClient.on('disconnected', () => broadcast('lcu:status', { connected: false }));
+    lcuClient.on('disconnected', () => {
+        broadcast('lcu:status', { connected: false });
+        destroyOverlay();
+    });
     lcuClient.on('champ-select', (session) => {
         const you = session.myTeam.find(p => p.isLocalPlayer);
         const yourChampId = you ? you.championId : 0;
@@ -64,11 +70,28 @@ function startServer() {
         broadcast('champ-select:update', session);
     });
     lcuClient.on('champ-select-end', () => broadcast('champ-select:end', {}));
-    lcuClient.on('game-end', ({ gameId, grade }) => {
+    lcuClient.on('game-end', async ({ gameId, grade }) => {
+        destroyOverlay();
+        // Fetch the just-completed game from match history before applying grade
+        try {
+            const matches = await lcuClient.getAramMatchHistory();
+            if (matches.length > 0) {
+                aramStats.processMatches(matches);
+                console.log(`Auto-fetched ${matches.length} game(s) after match`);
+            }
+        } catch (e) {
+            console.log('Failed to auto-fetch post-game match:', e.message);
+        }
         if (grade) {
             aramStats.setMatchGrade(gameId, grade);
             console.log(`Game ${gameId} grade: ${grade}`);
         }
+        broadcast('profile:updated', {});
+    });
+    lcuClient.on('game-start', () => {
+        console.log('Game started — launching relic timer overlay');
+        createOverlay();
+        startGameTimePolling();
     });
 
     expressApp.get('/api/champions', (req, res) => res.json(dataDragon.getChampionMap()));
@@ -103,13 +126,20 @@ function startServer() {
             return res.status(400).json({ error: 'Not connected to League Client' });
         }
         try {
-            const knownIds = aramStats.getKnownMatchIds();
-            const matches = await lcuClient.getAramMatchHistory(knownIds.size > 0 ? knownIds : null);
+            const matches = await lcuClient.getAramMatchHistory();
             const count = aramStats.processMatches(matches);
             const total = aramStats.getMatchHistory().length;
             res.json({ success: true, newGames: count, total });
         } catch (e) {
             res.status(500).json({ error: e.message });
+        }
+    });
+
+    expressApp.get('/api/game-time', (req, res) => {
+        if (currentGameTime !== null) {
+            res.json({ gameTime: currentGameTime });
+        } else {
+            res.status(404).json({ error: 'Not in game' });
         }
     });
 
@@ -167,6 +197,69 @@ function createWindow(port) {
 
     mainWindow.loadURL(`http://localhost:${port}`);
     mainWindow.on('closed', () => { mainWindow = null; });
+}
+
+function createOverlay() {
+    if (overlayWindow) return;
+    const port = server?.address()?.port || process.env.PORT || 3000;
+    const display = screen.getPrimaryDisplay();
+    const { width } = display.workAreaSize;
+
+    overlayWindow = new BrowserWindow({
+        width: 140,
+        height: 70,
+        x: width - 160,
+        y: 20,
+        transparent: true,
+        alwaysOnTop: true,
+        frame: false,
+        skipTaskbar: true,
+        resizable: false,
+        focusable: false,
+        webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true
+        }
+    });
+
+    overlayWindow.setIgnoreMouseEvents(true);
+    overlayWindow.loadURL(`http://localhost:${port}/overlay.html?port=${port}`);
+    overlayWindow.on('closed', () => { overlayWindow = null; });
+}
+
+function destroyOverlay() {
+    stopGameTimePolling();
+    if (overlayWindow) {
+        overlayWindow.close();
+        overlayWindow = null;
+    }
+}
+
+function startGameTimePolling() {
+    stopGameTimePolling();
+    const https = require('https');
+    const agent = new https.Agent({ rejectUnauthorized: false });
+
+    gameTimePoller = setInterval(async () => {
+        try {
+            const fetch = require('node-fetch');
+            const res = await fetch('https://127.0.0.1:2999/liveclientdata/gamestats', { agent });
+            if (res.ok) {
+                const data = await res.json();
+                currentGameTime = data.gameTime;
+            }
+        } catch (e) {
+            // Game API not ready yet, keep polling
+        }
+    }, 1000);
+}
+
+function stopGameTimePolling() {
+    if (gameTimePoller) {
+        clearInterval(gameTimePoller);
+        gameTimePoller = null;
+    }
+    currentGameTime = null;
 }
 
 app.whenReady().then(async () => {

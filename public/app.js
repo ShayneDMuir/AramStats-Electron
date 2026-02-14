@@ -41,6 +41,11 @@ function connectWS() {
             document.querySelector('.bench-section').style.display = '';
             document.querySelector('.teams-section').style.display = '';
             renderChampSelect(data);
+        } else if (type === 'profile:updated') {
+            // Auto-refresh profile view if it's currently visible
+            if (!profileView.classList.contains('hidden')) {
+                showProfile();
+            }
         } else if (type === 'champ-select:end') {
             // Keep showing your champion + builds so you can reference during loading/game
             hideSuggestion();
@@ -585,7 +590,14 @@ async function showProfile() {
             .map(([champId, s]) => ({ champId: parseInt(champId), ...s }))
             .sort((a, b) => b.games - a.games);
 
-        let tableHtml = `<table class="profile-table">
+        let tableHtml = `<div class="collapsible-section">
+            <div class="collapsible-header" data-target="champs-body">
+                <span class="collapse-arrow">&#9660;</span>
+                <h2>Champion Stats</h2>
+                <span class="section-count">${rows.length}</span>
+            </div>
+            <div class="collapsible-body" id="champs-body">
+                <div class="scrollable-content"><table class="profile-table">
             <thead><tr><th></th><th>Champion</th><th>Games</th><th>Win Rate</th><th>KDA</th><th>Avg Dmg</th></tr></thead>
             <tbody>`;
 
@@ -603,14 +615,20 @@ async function showProfile() {
             </tr>`;
         }
 
-        tableHtml += '</tbody></table>';
+        tableHtml += '</tbody></table></div></div></div>';
         champsEl.innerHTML = tableHtml;
 
         // Match history
         const matchesEl = document.getElementById('profile-matches');
         const history = data.matchHistory || [];
         if (history.length > 0) {
-            let matchHtml = '<h2>Recent Games</h2>';
+            let matchHtml = `<div class="collapsible-section">
+                <div class="collapsible-header" data-target="matches-body">
+                    <span class="collapse-arrow">&#9660;</span>
+                    <h2>Recent Games</h2>
+                    <span class="section-count">${history.length}</span>
+                </div>
+                <div class="collapsible-body" id="matches-body"><div class="scrollable-content">`;
             for (const m of history) {
                 const champ = champions[m.championId];
                 const champName = champ ? champ.name : 'Unknown';
@@ -632,10 +650,20 @@ async function showProfile() {
                     <span class="match-date">${dateStr}</span>
                 </div>`;
             }
-            matchesEl.innerHTML = matchHtml;
+            matchesEl.innerHTML = matchHtml + '</div></div></div>';
         } else {
             matchesEl.innerHTML = '';
         }
+
+        // Wire up collapsible headers
+        document.querySelectorAll('.collapsible-header').forEach(header => {
+            header.addEventListener('click', () => {
+                const body = document.getElementById(header.dataset.target);
+                const arrow = header.querySelector('.collapse-arrow');
+                const isCollapsed = body.classList.toggle('collapsed');
+                arrow.classList.toggle('collapsed', isCollapsed);
+            });
+        });
     } catch (e) {
         console.error('Failed to load profile:', e);
         champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Failed to load stats</div>';
