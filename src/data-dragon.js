@@ -1,9 +1,13 @@
 const fetch = require('node-fetch');
 const fs = require('fs');
 const path = require('path');
+const { app } = require('electron');
 
-const APP_DIR = process.pkg ? path.dirname(process.execPath) : path.join(__dirname, '..');
-const DATA_DIR = path.join(APP_DIR, 'data');
+// Use userData for packaged app (writable), local data folder for dev
+const isPackaged = app && app.isPackaged;
+const DATA_DIR = isPackaged
+    ? path.join(app.getPath('userData'), 'data')
+    : path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(DATA_DIR, 'champions.json');
 const ITEMS_CACHE = path.join(DATA_DIR, 'items.json');
 

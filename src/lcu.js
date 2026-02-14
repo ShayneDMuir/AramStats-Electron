@@ -33,12 +33,13 @@ class LcuClient extends EventEmitter {
         return this.summonerName || null;
     }
 
-    async getAramMatchHistory() {
+    async getAramMatchHistory(knownMatchIds = null) {
         if (!this.currentPuuid) return [];
         const ARAM_QUEUES = new Set([450, 2400]);
         const PAGE_SIZE = 100;
         const allMatches = [];
         let begIndex = 0;
+        let hitKnown = false;
 
         try {
             while (true) {
@@ -51,6 +52,13 @@ class LcuClient extends EventEmitter {
 
                 for (const g of data.games.games) {
                     if (!ARAM_QUEUES.has(g.queueId)) continue;
+
+                    // Stop if we've already cached this match
+                    if (knownMatchIds && knownMatchIds.has(g.gameId)) {
+                        hitKnown = true;
+                        break;
+                    }
+
                     const identity = g.participantIdentities.find(
                         pi => pi.player && pi.player.puuid === this.currentPuuid
                     );
@@ -72,12 +80,17 @@ class LcuClient extends EventEmitter {
                     });
                 }
 
+                if (hitKnown) break;
                 // If we got fewer games than requested, we've reached the end
                 if (data.games.games.length < PAGE_SIZE) break;
                 begIndex += PAGE_SIZE;
             }
 
-            console.log(`Found ${allMatches.length} ARAM games total`);
+            if (knownMatchIds && knownMatchIds.size > 0) {
+                console.log(`Found ${allMatches.length} new ARAM games`);
+            } else {
+                console.log(`Found ${allMatches.length} ARAM games total`);
+            }
             return allMatches;
         } catch (e) {
             console.error('LCU match history error:', e.message);
@@ -131,6 +144,24 @@ class LcuClient extends EventEmitter {
                     try {
                         this.ws = await createWebSocketConnection(this.credentials);
                         let inChampSelect = false;
+
+                        // Listen for end-of-game to capture grade
+                        this.ws.subscribe('/lol-gameflow/v1/gameflow-phase', async (phase) => {
+                            if (phase === 'EndOfGame') {
+                                try {
+                                    const mastery = await this.lcuRequest('/lol-end-of-game/v1/champion-mastery-updates');
+                                    const eog = await this.lcuRequest('/lol-end-of-game/v1/eog-stats-block');
+                                    if (mastery && eog) {
+                                        this.emit('game-end', {
+                                            gameId: eog.gameId,
+                                            grade: mastery.grade || null,
+                                        });
+                                    }
+                                } catch (e) {
+                                    console.log('Failed to get end-of-game grade:', e.message);
+                                }
+                            }
+                        });
 
                         this.ws.subscribe('/lol-champ-select/v1/session', (data, event) => {
                             if (event.eventType === 'Delete') {

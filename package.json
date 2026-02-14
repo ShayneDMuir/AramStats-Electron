@@ -1,19 +1,61 @@
 {
   "name": "aram-stats",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "ARAM champion stats with auto champ select detection",
   "main": "main.js",
+  "author": "shayn",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShayneDMuir/AramStats-Electron.git"
+  },
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "electron-builder --win portable",
+    "build:installer": "electron-builder --win nsis",
+    "publish": "electron-builder --win nsis --publish always",
+    "release:patch": "npm version patch && npm run publish",
+    "release:minor": "npm version minor && npm run publish",
+    "release:major": "npm version major && npm run publish"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
+    "electron-updater": "^6.7.3",
     "express": "^4.21.0",
     "league-connect": "^6.0.0-rc13",
     "node-fetch": "^2.7.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
-    "electron": "^34.0.0"
+    "electron": "^34.5.8",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.aramstats.app",
+    "productName": "ARAM Stats",
+    "publish": {
+      "provider": "github",
+      "owner": "ShayneDMuir",
+      "repo": "AramStats-Electron"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "files": [
+      "main.js",
+      "src/**/*",
+      "public/**/*",
+      "data/**/*",
+      ".env"
+    ],
+    "extraResources": [
+      "data"
+    ]
   }
 }

@@ -1,9 +1,14 @@
 const { app, BrowserWindow } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const http = require('http');
 const express = require('express');
 const WebSocket = require('ws');
 require('dotenv').config();
+
+// Auto-updater configuration
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = true;
 
 const { DataDragon } = require('./src/data-dragon');
 const { RiotApi } = require('./src/riot-api');
@@ -48,6 +53,7 @@ function startServer() {
             }
         }, 2000);
     });
+
     lcuClient.on('disconnected', () => broadcast('lcu:status', { connected: false }));
     lcuClient.on('champ-select', (session) => {
         const you = session.myTeam.find(p => p.isLocalPlayer);
@@ -58,6 +64,12 @@ function startServer() {
         broadcast('champ-select:update', session);
     });
     lcuClient.on('champ-select-end', () => broadcast('champ-select:end', {}));
+    lcuClient.on('game-end', ({ gameId, grade }) => {
+        if (grade) {
+            aramStats.setMatchGrade(gameId, grade);
+            console.log(`Game ${gameId} grade: ${grade}`);
+        }
+    });
 
     expressApp.get('/api/champions', (req, res) => res.json(dataDragon.getChampionMap()));
     expressApp.get('/api/tiers', async (req, res) => {
@@ -91,12 +103,11 @@ function startServer() {
             return res.status(400).json({ error: 'Not connected to League Client' });
         }
         try {
-            const matches = await lcuClient.getAramMatchHistory();
-            if (matches.length === 0) {
-                return res.json({ success: true, count: 0, message: 'No ARAM matches found' });
-            }
+            const knownIds = aramStats.getKnownMatchIds();
+            const matches = await lcuClient.getAramMatchHistory(knownIds.size > 0 ? knownIds : null);
             const count = aramStats.processMatches(matches);
-            res.json({ success: true, count });
+            const total = aramStats.getMatchHistory().length;
+            res.json({ success: true, newGames: count, total });
         } catch (e) {
             res.status(500).json({ error: e.message });
         }
@@ -161,6 +172,34 @@ function createWindow(port) {
 app.whenReady().then(async () => {
     const port = await startServer();
     createWindow(port);
+
+    // Check for updates after window is ready
+    autoUpdater.checkForUpdatesAndNotify();
+});
+
+// Auto-updater events
+autoUpdater.on('checking-for-update', () => {
+    console.log('Checking for updates...');
+});
+
+autoUpdater.on('update-available', (info) => {
+    console.log('Update available:', info.version);
+});
+
+autoUpdater.on('update-not-available', () => {
+    console.log('App is up to date');
+});
+
+autoUpdater.on('download-progress', (progress) => {
+    console.log(`Download progress: ${Math.round(progress.percent)}%`);
+});
+
+autoUpdater.on('update-downloaded', (info) => {
+    console.log('Update downloaded. Will install on quit.');
+});
+
+autoUpdater.on('error', (err) => {
+    console.log('Auto-updater error:', err.message);
 });
 
 app.on('window-all-closed', () => {

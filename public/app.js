@@ -120,9 +120,13 @@ function createChampionCard(championId, opts = {}) {
     return card;
 }
 
-function renderBuildsInto(container, builds) {
+function renderBuildsInto(container, builds, boots) {
     container.innerHTML = '';
     if (!builds || builds.length === 0) return false;
+
+    // Get top boots to insert into build path
+    const topBoot = (boots && boots.length > 0) ? boots[0].items[0] : null;
+
     for (const build of builds) {
         const row = document.createElement('div');
         row.className = 'build-row';
@@ -143,8 +147,15 @@ function renderBuildsInto(container, builds) {
 
         const itemsContainer = document.createElement('div');
         itemsContainer.className = 'build-items';
-        for (let i = 0; i < build.items.length; i++) {
-            const item = build.items[i];
+
+        // Build full item sequence: [item1] > [boots] > [item2] > [item3]
+        const fullItems = [...build.items];
+        if (topBoot) {
+            fullItems.splice(1, 0, { ...topBoot, isBoot: true });
+        }
+
+        for (let i = 0; i < fullItems.length; i++) {
+            const item = fullItems[i];
             if (i > 0) {
                 const arrow = document.createElement('span');
                 arrow.className = 'build-arrow';
@@ -152,7 +163,7 @@ function renderBuildsInto(container, builds) {
                 itemsContainer.appendChild(arrow);
             }
             const el = document.createElement('div');
-            el.className = 'build-item';
+            el.className = 'build-item' + (item.isBoot ? ' build-item-boot' : '');
             el.innerHTML = `
                 <img src="${item.icon}" alt="${item.name}" loading="lazy">
                 <div class="item-tooltip">${item.name}</div>
@@ -185,6 +196,44 @@ function renderSkillOrder(container, skillOrder) {
     `;
 }
 
+function renderBuildExtras(container, starters, boots) {
+    if ((!starters || starters.length === 0) && (!boots || boots.length === 0)) {
+        container.innerHTML = '';
+        return;
+    }
+
+    let html = '<div class="extras-row">';
+
+    if (starters && starters.length > 0) {
+        const s = starters[0]; // Top starter
+        html += '<div class="extras-group"><span class="extras-label">Start</span><div class="extras-items">';
+        for (const item of s.items) {
+            html += `<img src="${item.icon}" alt="${item.name}" title="${item.name}" class="extras-icon">`;
+        }
+        html += `</div><span class="extras-rate">${s.pickRate}% pick</span></div>`;
+    }
+
+    if (boots && boots.length > 0) {
+        const b = boots[0]; // Top boots
+        const bootItem = b.items[0];
+        html += '<div class="extras-group"><span class="extras-label">Boots</span><div class="extras-items">';
+        html += `<img src="${bootItem.icon}" alt="${bootItem.name}" title="${bootItem.name}" class="extras-icon">`;
+        html += `</div><span class="extras-rate">${b.pickRate}% pick</span></div>`;
+
+        // Show 2nd boots option if notable pick rate
+        if (boots.length > 1 && boots[1].pickRate >= 5) {
+            const b2 = boots[1];
+            const boot2 = b2.items[0];
+            html += '<div class="extras-group extras-alt"><span class="extras-label">Alt</span><div class="extras-items">';
+            html += `<img src="${boot2.icon}" alt="${boot2.name}" title="${boot2.name}" class="extras-icon">`;
+            html += `</div><span class="extras-rate">${b2.pickRate}% pick</span></div>`;
+        }
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+}
+
 async function fetchBuild(championId) {
     if (championId === currentBuildChampId) return;
     currentBuildChampId = championId;
@@ -192,6 +241,7 @@ async function fetchBuild(championId) {
         const res = await fetch(`/api/build/${championId}`);
         const data = await res.json();
         if (renderBuildsInto(buildItemsEl, data.builds)) {
+            renderBuildExtras(document.getElementById('build-starters'), data.starters, data.boots);
             renderSkillOrder(document.getElementById('skill-order'), data.skillOrder);
             buildSection.classList.remove('hidden');
         } else {
@@ -221,11 +271,13 @@ async function showChampDetail(championId) {
     `;
 
     detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading builds...</div>';
+    document.getElementById('detail-starters').innerHTML = '';
     showView('champ-detail');
 
     try {
         const res = await fetch(`/api/build/${championId}`);
         const data = await res.json();
+        renderBuildExtras(document.getElementById('detail-starters'), data.starters, data.boots);
         renderBuildsInto(detailBuildItemsEl, data.builds);
         renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder);
     } catch (e) {
@@ -478,20 +530,40 @@ async function showProfile() {
 
         if (!data.stats || Object.keys(data.stats).length === 0) {
             champsEl.innerHTML = `<div style="color:#666;font-size:13px;">No personal stats yet. Connect to League Client to fetch your match history.</div>
-                <button id="profile-refresh-btn" class="btn" style="margin-top:12px;">Fetch My Stats</button>`;
-            const prBtn = document.getElementById('profile-refresh-btn');
-            if (prBtn) prBtn.addEventListener('click', async () => {
-                prBtn.textContent = 'Fetching...';
-                prBtn.disabled = true;
+                <button id="profile-fetch-btn" class="btn" style="margin-top:12px;">Fetch My Stats</button>`;
+            const fetchBtn = document.getElementById('profile-fetch-btn');
+            if (fetchBtn) fetchBtn.addEventListener('click', async () => {
+                fetchBtn.textContent = 'Fetching...';
+                fetchBtn.disabled = true;
                 await fetch('/api/profile/refresh', { method: 'POST' });
                 showProfile();
             });
             return;
         }
 
-        if (data.summonerName) {
-            headerEl.innerHTML = `<h2>${data.summonerName}'s ARAM Stats</h2>`;
-        }
+        const name = data.summonerName || 'My';
+        headerEl.innerHTML = `<h2>${name === 'My' ? 'My' : name + "'s"} ARAM Stats</h2>
+            <button id="profile-refresh-btn" class="btn" style="margin-left:auto;">Refresh Stats</button>`;
+
+        const prBtn = document.getElementById('profile-refresh-btn');
+        prBtn.addEventListener('click', async () => {
+            prBtn.textContent = 'Refreshing...';
+            prBtn.disabled = true;
+            try {
+                const r = await fetch('/api/profile/refresh', { method: 'POST' });
+                const result = await r.json();
+                if (result.newGames > 0) {
+                    prBtn.textContent = `Found ${result.newGames} new games!`;
+                    setTimeout(() => showProfile(), 1000);
+                } else {
+                    prBtn.textContent = 'Up to date!';
+                    setTimeout(() => { prBtn.textContent = 'Refresh Stats'; prBtn.disabled = false; }, 2000);
+                }
+            } catch (e) {
+                prBtn.textContent = 'Refresh failed';
+                setTimeout(() => { prBtn.textContent = 'Refresh Stats'; prBtn.disabled = false; }, 2000);
+            }
+        });
 
         // Overall summary
         let totalGames = 0, totalWins = 0;
@@ -548,9 +620,11 @@ async function showProfile() {
                 const kda = `${m.kills}/${m.deaths}/${m.assists}`;
                 const date = new Date(m.date);
                 const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                const gradeHtml = m.grade ? `<span class="match-grade grade-${m.grade[0].toLowerCase()}">${m.grade}</span>` : '';
 
                 matchHtml += `<div class="match-row ${resultClass}">
                     <span class="match-result ${resultClass}">${resultText}</span>
+                    ${gradeHtml}
                     <img src="${champIcon}" alt="${champName}" width="32" height="32" class="profile-champ-icon">
                     <span class="match-champ">${champName}</span>
                     <span class="match-kda">${kda}</span>

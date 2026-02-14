@@ -304,6 +304,56 @@ h2 {
 
 .build-section.hidden { display: none; }
 
+.build-extras {
+    margin-bottom: 10px;
+}
+
+.extras-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.extras-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #1a1a2e;
+    border: 1px solid #2a2a4a;
+    border-radius: 6px;
+    padding: 4px 10px;
+}
+
+.extras-group.extras-alt {
+    opacity: 0.7;
+}
+
+.extras-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    min-width: 30px;
+}
+
+.extras-items {
+    display: flex;
+    gap: 3px;
+}
+
+.extras-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid #2a2a4a;
+}
+
+.extras-rate {
+    font-size: 10px;
+    color: #666;
+}
+
 .build-section h3 {
     font-size: 12px;
     color: #888;
@@ -589,10 +639,15 @@ h2 {
 }
 
 /* Profile view */
+.profile-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
 .profile-header h2 {
     font-size: 20px;
     color: #e0e0e0;
-    margin-bottom: 16px;
 }
 
 .profile-summary {
@@ -705,6 +760,22 @@ h2 {
 
 .match-result.win { color: #4caf50; }
 .match-result.loss { color: #e74c3c; }
+
+.match-grade {
+    font-weight: 700;
+    font-size: 12px;
+    min-width: 24px;
+    text-align: center;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.grade-s { color: #ffb938; }
+.grade-a { color: #5c9aff; }
+.grade-b { color: #4caf50; }
+.grade-c { color: #aaa; }
+.grade-d { color: #e74c3c; }
 
 .match-champ {
     font-weight: 600;

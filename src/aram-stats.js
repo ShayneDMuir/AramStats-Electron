@@ -1,8 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
+const { app } = require('electron');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
+// Use userData for packaged app (writable), local data folder for dev
+const isPackaged = app && app.isPackaged;
+const DATA_DIR = isPackaged
+    ? path.join(app.getPath('userData'), 'data')
+    : path.join(__dirname, '..', 'data');
 const PERSONAL_CACHE = path.join(DATA_DIR, 'personal-stats.json');
 const MATCH_HISTORY_CACHE = path.join(DATA_DIR, 'match-history.json');
 const TIERS_CACHE = path.join(DATA_DIR, 'tiers-cache.json');
@@ -121,7 +126,7 @@ class AramStats {
         if (live) return live;
 
         // No data available
-        return { winRate: 50, pickRate: 0, tier: 'B' };
+        return { winRate: 0, pickRate: 0, tier: 'N/A' };
     }
 
     // Rank a list of champion IDs from best to worst
@@ -187,10 +192,40 @@ class AramStats {
         return this.matchHistory;
     }
 
+    setMatchGrade(gameId, grade) {
+        const match = this.matchHistory.find(m => m.matchId === gameId);
+        if (match) {
+            match.grade = grade;
+            fs.writeFileSync(MATCH_HISTORY_CACHE, JSON.stringify(this.matchHistory, null, 2));
+        }
+    }
+
+    getKnownMatchIds() {
+        return new Set(this.matchHistory.map(m => m.matchId));
+    }
+
     // Process match data from LCU client (no API key needed)
-    processMatches(matches) {
+    // Merges new matches with existing cached data
+    processMatches(newMatches) {
+        if (newMatches.length === 0 && this.matchHistory.length > 0) {
+            return 0; // No new matches, keep existing data
+        }
+
+        // Merge: add new matches to existing, dedup by matchId
+        const existingIds = this.getKnownMatchIds();
+        const merged = [...this.matchHistory];
+        let added = 0;
+        for (const m of newMatches) {
+            if (!existingIds.has(m.matchId)) {
+                merged.push(m);
+                existingIds.add(m.matchId);
+                added++;
+            }
+        }
+
+        // Rebuild stats from all matches
         const champStats = {};
-        for (const m of matches) {
+        for (const m of merged) {
             const champId = m.championId;
             if (!champStats[champId]) {
                 champStats[champId] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0 };
@@ -211,19 +246,19 @@ class AramStats {
                 wins: stats.wins,
                 winRate: Math.round((stats.wins / stats.games) * 100),
                 avgKda: stats.deaths > 0 ? ((stats.kills + stats.assists) / stats.deaths).toFixed(2) : 'Perfect',
-                avgKills: (stats.kills / stats.games).toFixed(1),
-                avgDeaths: (stats.deaths / stats.games).toFixed(1),
-                avgAssists: (stats.assists / stats.games).toFixed(1),
+                avgKills: parseFloat((stats.kills / stats.games).toFixed(1)),
+                avgDeaths: parseFloat((stats.deaths / stats.games).toFixed(1)),
+                avgAssists: parseFloat((stats.assists / stats.games).toFixed(1)),
                 avgDamage: Math.round(stats.damage / stats.games)
             };
         }
 
-        this.matchHistory = matches.sort((a, b) => b.date - a.date);
+        this.matchHistory = merged.sort((a, b) => b.date - a.date);
 
         fs.writeFileSync(PERSONAL_CACHE, JSON.stringify(this.personalStats, null, 2));
         fs.writeFileSync(MATCH_HISTORY_CACHE, JSON.stringify(this.matchHistory, null, 2));
-        console.log(`Personal stats updated (${matches.length} games saved)`);
-        return matches.length;
+        console.log(`Personal stats updated (${added} new, ${merged.length} total games)`);
+        return added;
     }
 
     async refreshPersonalStats(puuid) {
@@ -277,9 +312,9 @@ class AramStats {
                     wins: stats.wins,
                     winRate: Math.round((stats.wins / stats.games) * 100),
                     avgKda: stats.deaths > 0 ? ((stats.kills + stats.assists) / stats.deaths).toFixed(2) : 'Perfect',
-                    avgKills: (stats.kills / stats.games).toFixed(1),
-                    avgDeaths: (stats.deaths / stats.games).toFixed(1),
-                    avgAssists: (stats.assists / stats.games).toFixed(1),
+                    avgKills: parseFloat((stats.kills / stats.games).toFixed(1)),
+                    avgDeaths: parseFloat((stats.deaths / stats.games).toFixed(1)),
+                    avgAssists: parseFloat((stats.assists / stats.games).toFixed(1)),
                     avgDamage: Math.round(stats.damage / stats.games)
                 };
             }

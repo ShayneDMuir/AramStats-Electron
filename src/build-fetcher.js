@@ -4,9 +4,13 @@
 const fetch = require('node-fetch');
 const fs = require('fs');
 const path = require('path');
+const { app } = require('electron');
 
-const APP_DIR = process.pkg ? path.dirname(process.execPath) : path.join(__dirname, '..');
-const DATA_DIR = path.join(APP_DIR, 'data');
+// Use userData for packaged app (writable), local data folder for dev
+const isPackaged = app && app.isPackaged;
+const DATA_DIR = isPackaged
+    ? path.join(app.getPath('userData'), 'data')
+    : path.join(__dirname, '..', 'data');
 const BUILDS_CACHE = path.join(DATA_DIR, 'builds-cache.json');
 
 const BOOTS = new Set(['3006','3009','3020','3047','3111','3117','3158']);
@@ -64,6 +68,29 @@ class BuildFetcher {
         return championStringId.toLowerCase();
     }
 
+    parseSection(html, captionName) {
+        const regex = new RegExp(`<caption>${captionName}<\\/caption>(.*?)<\\/table>`, 's');
+        const match = html.match(regex);
+        if (!match) return [];
+
+        const section = match[1];
+        const rows = section.match(/<tr class="text-xs">(.*?)<\/tr>/gs) || [];
+        const results = [];
+
+        for (const row of rows) {
+            const items = [...row.matchAll(/item\/(\d{4,5})\.png/g)].map(m => m[1]);
+            if (items.length === 0) continue;
+
+            const pcts = [...row.matchAll(/([\d.]+)<!-- -->%/g)].map(m => parseFloat(m[1]));
+            const pickRate = pcts[0] || 0;
+            const winRate = pcts[1] || 0;
+
+            results.push({ items, pickRate, winRate });
+        }
+
+        return results;
+    }
+
     async fetchFromOpgg(championStringId) {
         const slug = this.getOpggSlug(championStringId);
         const url = `https://www.op.gg/modes/aram/${slug}/build`;
@@ -81,26 +108,12 @@ class BuildFetcher {
 
         const html = await res.text();
 
-        // Parse table rows - each <tr> contains items + pick rate + win rate
-        const rows = html.match(/<tr class="te.*?<\/tr>/gs) || [];
-        if (rows.length === 0) throw new Error(`No build rows found for ${slug}`);
-
-        const builds = [];
-        for (const row of rows) {
-            const items = [...row.matchAll(/item\/(\d{4,5})\.png/g)].map(m => m[1]);
-            // Core builds have exactly 3 items
-            if (items.length !== 3) continue;
-
-            const pcts = [...row.matchAll(/([\d.]+)<!-- -->%/g)].map(m => parseFloat(m[1]));
-            const pickRate = pcts[0] || 0;
-            const winRate = pcts[1] || 0;
-
-            builds.push({ items, pickRate, winRate });
-            if (builds.length >= 5) break;
-        }
+        const starters = this.parseSection(html, 'Items Table');
+        const boots = this.parseSection(html, 'Boots Table');
+        const builds = this.parseSection(html, 'Builds Table').slice(0, 5);
 
         if (builds.length === 0) throw new Error(`No core builds found for ${slug}`);
-        return builds;
+        return { builds, starters, boots };
     }
 
     resolveItemIds(itemIds) {
@@ -118,11 +131,11 @@ class BuildFetcher {
 
         const champId = champ.id; // e.g. "Ahri"
 
-        // Check cache (invalidate old format entries that stored arrays of arrays)
+        // Check cache
         const cached = this.cache[champId];
         if (cached && (Date.now() - cached.timestamp) < CACHE_TTL && cached.builds
             && cached.builds[0] && typeof cached.builds[0] === 'object' && !Array.isArray(cached.builds[0])) {
-            return this.formatResult(cached.builds, champId);
+            return this.formatResult(cached, champId);
         }
 
         // Deduplicate concurrent requests for same champion
@@ -140,15 +153,15 @@ class BuildFetcher {
 
     async doFetch(champId) {
         try {
-            const rawBuilds = await this.fetchFromOpgg(champId);
-            if (rawBuilds.length === 0) throw new Error('No builds parsed');
+            const result = await this.fetchFromOpgg(champId);
+            if (result.builds.length === 0) throw new Error('No builds parsed');
 
-            // Cache builds with pick/win rates
-            this.cache[champId] = { builds: rawBuilds, timestamp: Date.now() };
+            // Cache all data
+            this.cache[champId] = { ...result, timestamp: Date.now() };
             this.saveCache();
 
-            console.log(`Fetched ${rawBuilds.length} builds for ${champId} from op.gg`);
-            return this.formatResult(rawBuilds, champId);
+            console.log(`Fetched ${result.builds.length} builds for ${champId} from op.gg`);
+            return this.formatResult(result, champId);
         } catch (e) {
             console.error(`op.gg fetch failed for ${champId}: ${e.message}, using fallback`);
             // Find champion key number for fallback
@@ -158,12 +171,29 @@ class BuildFetcher {
         }
     }
 
-    formatResult(rawBuilds, champId) {
+    formatResult(rawData, champId) {
+        // Support both old cache format (array) and new format (object with builds/starters/boots)
+        const rawBuilds = Array.isArray(rawData) ? rawData : (rawData.builds || []);
+        const rawStarters = Array.isArray(rawData) ? [] : (rawData.starters || []);
+        const rawBoots = Array.isArray(rawData) ? [] : (rawData.boots || []);
+
         const builds = rawBuilds.map((build, idx) => ({
             buildName: `Build ${idx + 1}`,
             items: this.resolveItemIds(build.items),
             pickRate: build.pickRate || 0,
             winRate: build.winRate || 0,
+        }));
+
+        const starters = rawStarters.map(s => ({
+            items: this.resolveItemIds(s.items),
+            pickRate: s.pickRate || 0,
+            winRate: s.winRate || 0,
+        }));
+
+        const bootsList = rawBoots.map(b => ({
+            items: this.resolveItemIds(b.items),
+            pickRate: b.pickRate || 0,
+            winRate: b.winRate || 0,
         }));
 
         // Get skill order from hardcoded data (op.gg doesn't easily expose this)
@@ -172,6 +202,8 @@ class BuildFetcher {
 
         return {
             builds,
+            starters,
+            boots: bootsList,
             skillOrder: hardcoded.skillOrder,
         };
     }
