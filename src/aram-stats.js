@@ -290,12 +290,16 @@ class AramStats {
             }
         }
 
+        // Grade numeric values for averaging (S+=9, S=8, S-=7, A+=6, A=5, A-=4, B+=3, B=2, B-=1, C/D=0)
+        const GRADE_VALUES = { 'S+': 9, 'S': 8, 'S-': 7, 'A+': 6, 'A': 5, 'A-': 4, 'B+': 3, 'B': 2, 'B-': 1, 'C+': 0, 'C': 0, 'C-': 0, 'D+': 0, 'D': 0, 'D-': 0 };
+        const GRADE_LABELS = ['D', 'B-', 'B', 'B+', 'A-', 'A', 'A+', 'S-', 'S', 'S+'];
+
         // Rebuild stats from all matches
         const champStats = {};
         for (const m of merged) {
             const champId = m.championId;
             if (!champStats[champId]) {
-                champStats[champId] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0 };
+                champStats[champId] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0, gradeTotal: 0, gradeCount: 0 };
             }
             const s = champStats[champId];
             s.games++;
@@ -304,10 +308,15 @@ class AramStats {
             s.deaths += m.deaths;
             s.assists += m.assists;
             s.damage += m.damage;
+            if (m.grade && GRADE_VALUES[m.grade] !== undefined) {
+                s.gradeTotal += GRADE_VALUES[m.grade];
+                s.gradeCount++;
+            }
         }
 
         this.personalStats = {};
         for (const [champId, stats] of Object.entries(champStats)) {
+            const avgGradeNum = stats.gradeCount > 0 ? stats.gradeTotal / stats.gradeCount : null;
             this.personalStats[champId] = {
                 games: stats.games,
                 wins: stats.wins,
@@ -316,7 +325,9 @@ class AramStats {
                 avgKills: parseFloat((stats.kills / stats.games).toFixed(1)),
                 avgDeaths: parseFloat((stats.deaths / stats.games).toFixed(1)),
                 avgAssists: parseFloat((stats.assists / stats.games).toFixed(1)),
-                avgDamage: Math.round(stats.damage / stats.games)
+                avgDamage: Math.round(stats.damage / stats.games),
+                avgGrade: avgGradeNum !== null ? GRADE_LABELS[Math.round(avgGradeNum)] || null : null,
+                avgGradeNum: avgGradeNum !== null ? parseFloat(avgGradeNum.toFixed(1)) : null,
             };
         }
 

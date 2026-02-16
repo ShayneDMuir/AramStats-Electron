@@ -16,6 +16,7 @@ const { AramStats } = require('./src/aram-stats');
 const { LcuClient } = require('./src/lcu');
 const { getBuildByChampionKey } = require('./src/aram-builds');
 const { BuildFetcher } = require('./src/build-fetcher');
+const { AugmentFetcher } = require('./src/augment-fetcher');
 
 let mainWindow;
 let overlayWindow;
@@ -88,11 +89,12 @@ function startServer() {
         }
         broadcast('profile:updated', {});
     });
-    lcuClient.on('game-start', () => {
-        console.log('Game started — launching relic timer overlay');
-        createOverlay();
-        startGameTimePolling();
-    });
+    // Overlay disabled for now
+    // lcuClient.on('game-start', () => {
+    //     console.log('Game started — launching relic timer overlay');
+    //     createOverlay();
+    //     startGameTimePolling();
+    // });
 
     expressApp.get('/api/champions', (req, res) => res.json(dataDragon.getChampionMap()));
     expressApp.get('/api/tiers', async (req, res) => {
@@ -100,6 +102,20 @@ function startServer() {
         catch (e) { res.json({}); }
     });
     let buildFetcher = null;
+    let augmentFetcher = null;
+
+    expressApp.get('/api/augments/:championId', async (req, res) => {
+        const champKey = parseInt(req.params.championId);
+        if (augmentFetcher) {
+            try {
+                const augments = await augmentFetcher.getAugments(champKey);
+                return res.json(augments);
+            } catch (e) {
+                console.error('AugmentFetcher error:', e.message);
+            }
+        }
+        res.json({ prismatic: [], gold: [], silver: [] });
+    });
 
     expressApp.get('/api/build/:championId', async (req, res) => {
         const champKey = parseInt(req.params.championId);
@@ -163,6 +179,9 @@ function startServer() {
 
         buildFetcher = new BuildFetcher(dataDragon, getBuildByChampionKey);
         console.log('Build fetcher ready (will fetch from op.gg on demand)');
+
+        augmentFetcher = new AugmentFetcher(dataDragon);
+        console.log('Augment fetcher ready (will fetch from arammayhem.com on demand)');
 
         // Fetch live tier data on startup if no cache exists
         if (Object.keys(aramStats.tierData).length === 0) {

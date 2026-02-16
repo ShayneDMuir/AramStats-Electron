@@ -256,6 +256,12 @@ async function fetchBuild(championId) {
         console.error('Failed to fetch build:', e);
         buildSection.classList.add('hidden');
     }
+
+    // Fetch augments in parallel (non-blocking)
+    fetch(`/api/augments/${championId}`)
+        .then(r => r.json())
+        .then(augments => renderAugments(document.getElementById('augments-section'), augments))
+        .catch(() => {});
 }
 
 async function showChampDetail(championId) {
@@ -277,6 +283,7 @@ async function showChampDetail(championId) {
 
     detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading builds...</div>';
     document.getElementById('detail-starters').innerHTML = '';
+    document.getElementById('detail-augments').innerHTML = '';
     showView('champ-detail');
 
     try {
@@ -288,6 +295,49 @@ async function showChampDetail(championId) {
     } catch (e) {
         detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Could not load builds</div>';
     }
+
+    // Fetch augments
+    fetch(`/api/augments/${championId}`)
+        .then(r => r.json())
+        .then(augments => renderAugments(document.getElementById('detail-augments'), augments))
+        .catch(() => {});
+}
+
+function renderAugments(container, augments) {
+    if (!augments || (!augments.prismatic.length && !augments.gold.length && !augments.silver.length)) {
+        container.innerHTML = '';
+        return;
+    }
+
+    const tiers = [
+        { key: 'prismatic', label: 'Prismatic', colorClass: 'augment-prismatic' },
+        { key: 'gold', label: 'Gold', colorClass: 'augment-gold' },
+        { key: 'silver', label: 'Silver', colorClass: 'augment-silver' },
+    ];
+
+    let html = '<h3>Best Augments</h3><div class="augments-grid">';
+
+    for (const tier of tiers) {
+        const items = augments[tier.key];
+        if (!items || items.length === 0) continue;
+
+        html += `<div class="augment-tier-group ${tier.colorClass}">`;
+        html += `<div class="augment-tier-label">${tier.label}</div>`;
+
+        for (const aug of items) {
+            const gradeClass = `grade-${aug.grade.toLowerCase()}`;
+            html += `<div class="augment-item">
+                <span class="augment-name">${aug.name}</span>
+                <span class="augment-grade ${gradeClass}">${aug.grade}</span>
+                <span class="augment-rate">${aug.appearanceRate}%</span>
+            </div>`;
+        }
+
+        html += '</div>';
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
 }
 
 // Damage type overrides for champions whose primary tag doesn't reflect their damage
@@ -585,38 +635,102 @@ async function showProfile() {
             <div class="profile-stat"><span class="profile-stat-value">${statEntries.length}</span><span class="profile-stat-label">Champions</span></div>
         `;
 
-        // Champion table sorted by games played
+        // Champion table with sortable columns
         const rows = statEntries
-            .map(([champId, s]) => ({ champId: parseInt(champId), ...s }))
-            .sort((a, b) => b.games - a.games);
+            .map(([champId, s]) => ({ champId: parseInt(champId), ...s }));
 
-        let tableHtml = `<div class="collapsible-section">
-            <div class="collapsible-header" data-target="champs-body">
-                <span class="collapse-arrow">&#9660;</span>
-                <h2>Champion Stats</h2>
-                <span class="section-count">${rows.length}</span>
-            </div>
-            <div class="collapsible-body" id="champs-body">
-                <div class="scrollable-content"><table class="profile-table">
-            <thead><tr><th></th><th>Champion</th><th>Games</th><th>Win Rate</th><th>KDA</th><th>Avg Dmg</th></tr></thead>
-            <tbody>`;
+        // Store rows for re-sorting
+        window._profileRows = rows;
+        window._profileSortCol = 'games';
+        window._profileSortAsc = false;
 
-        for (const row of rows) {
-            const champ = champions[row.champId];
-            if (!champ) continue;
-            const wrClass = row.winRate >= 55 ? 'stat-good' : row.winRate < 45 ? 'stat-bad' : '';
-            tableHtml += `<tr>
-                <td><img src="${champ.icon}" alt="${champ.name}" width="32" height="32" class="profile-champ-icon"></td>
-                <td>${champ.name}</td>
-                <td>${row.games}</td>
-                <td class="${wrClass}">${row.winRate}%</td>
-                <td>${row.avgKills}/${row.avgDeaths}/${row.avgAssists}</td>
-                <td>${row.avgDamage.toLocaleString()}</td>
-            </tr>`;
+        function renderChampTable(sortCol, sortAsc) {
+            const sorted = [...window._profileRows].sort((a, b) => {
+                let va, vb;
+                if (sortCol === 'name') {
+                    va = (champions[a.champId]?.name || '').toLowerCase();
+                    vb = (champions[b.champId]?.name || '').toLowerCase();
+                    return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+                } else if (sortCol === 'kda') {
+                    va = a.avgKda === 'Perfect' ? 999 : parseFloat(a.avgKda);
+                    vb = b.avgKda === 'Perfect' ? 999 : parseFloat(b.avgKda);
+                } else if (sortCol === 'avgGradeNum') {
+                    va = a.avgGradeNum ?? -1;
+                    vb = b.avgGradeNum ?? -1;
+                } else {
+                    va = a[sortCol]; vb = b[sortCol];
+                }
+                return sortAsc ? va - vb : vb - va;
+            });
+
+            const cols = [
+                { key: 'name', label: 'Champion' },
+                { key: 'games', label: 'Games' },
+                { key: 'winRate', label: 'Win Rate' },
+                { key: 'kda', label: 'KDA' },
+                { key: 'avgDamage', label: 'Avg Dmg' },
+                { key: 'avgGradeNum', label: 'Grade' },
+            ];
+            const arrow = (key) => sortCol === key ? (sortAsc ? ' &#9650;' : ' &#9660;') : '';
+
+            let html = `<div class="collapsible-section">
+                <div class="collapsible-header" data-target="champs-body">
+                    <span class="collapse-arrow">&#9660;</span>
+                    <h2>Champion Stats</h2>
+                    <span class="section-count">${sorted.length}</span>
+                </div>
+                <div class="collapsible-body" id="champs-body">
+                    <div class="scrollable-content"><table class="profile-table">
+                <thead><tr><th></th>${cols.map(c => `<th class="sortable-th" data-sort="${c.key}">${c.label}${arrow(c.key)}</th>`).join('')}</tr></thead>
+                <tbody>`;
+
+            for (const row of sorted) {
+                const champ = champions[row.champId];
+                if (!champ) continue;
+                const wrClass = row.winRate >= 55 ? 'stat-good' : row.winRate < 45 ? 'stat-bad' : '';
+                const gradeText = row.avgGrade || '-';
+                const gradeClass = row.avgGrade ? 'grade-' + row.avgGrade[0].toLowerCase() : '';
+                html += `<tr>
+                    <td><img src="${champ.icon}" alt="${champ.name}" width="32" height="32" class="profile-champ-icon"></td>
+                    <td>${champ.name}</td>
+                    <td>${row.games}</td>
+                    <td class="${wrClass}">${row.winRate}%</td>
+                    <td>${row.avgKills}/${row.avgDeaths}/${row.avgAssists}</td>
+                    <td>${row.avgDamage.toLocaleString()}</td>
+                    <td class="${gradeClass}">${gradeText}</td>
+                </tr>`;
+            }
+
+            html += '</tbody></table></div></div></div>';
+            champsEl.innerHTML = html;
+
+            // Wire up sort clicks
+            champsEl.querySelectorAll('.sortable-th').forEach(th => {
+                th.addEventListener('click', () => {
+                    const col = th.dataset.sort;
+                    if (window._profileSortCol === col) {
+                        window._profileSortAsc = !window._profileSortAsc;
+                    } else {
+                        window._profileSortCol = col;
+                        window._profileSortAsc = col === 'name'; // name defaults asc, numbers desc
+                    }
+                    renderChampTable(window._profileSortCol, window._profileSortAsc);
+                });
+            });
+
+            // Re-wire collapsible header for champs section
+            const champsHeader = champsEl.querySelector('.collapsible-header');
+            if (champsHeader) {
+                champsHeader.addEventListener('click', () => {
+                    const body = document.getElementById(champsHeader.dataset.target);
+                    const arrowEl = champsHeader.querySelector('.collapse-arrow');
+                    const isCollapsed = body.classList.toggle('collapsed');
+                    arrowEl.classList.toggle('collapsed', isCollapsed);
+                });
+            }
         }
 
-        tableHtml += '</tbody></table></div></div></div>';
-        champsEl.innerHTML = tableHtml;
+        renderChampTable('games', false);
 
         // Match history
         const matchesEl = document.getElementById('profile-matches');
@@ -655,15 +769,16 @@ async function showProfile() {
             matchesEl.innerHTML = '';
         }
 
-        // Wire up collapsible headers
-        document.querySelectorAll('.collapsible-header').forEach(header => {
-            header.addEventListener('click', () => {
-                const body = document.getElementById(header.dataset.target);
-                const arrow = header.querySelector('.collapse-arrow');
+        // Wire up collapsible header for matches section
+        const matchesHeader = document.querySelector('#profile-matches .collapsible-header');
+        if (matchesHeader) {
+            matchesHeader.addEventListener('click', () => {
+                const body = document.getElementById(matchesHeader.dataset.target);
+                const arrow = matchesHeader.querySelector('.collapse-arrow');
                 const isCollapsed = body.classList.toggle('collapsed');
                 arrow.classList.toggle('collapsed', isCollapsed);
             });
-        });
+        }
     } catch (e) {
         console.error('Failed to load profile:', e);
         champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Failed to load stats</div>';

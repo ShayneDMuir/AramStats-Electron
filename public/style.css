@@ -702,6 +702,16 @@ h2 {
     font-weight: 600;
 }
 
+.profile-table th.sortable-th {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.2s;
+}
+
+.profile-table th.sortable-th:hover {
+    color: #7b68ee;
+}
+
 .profile-table td {
     padding: 8px 12px;
     font-size: 13px;
@@ -852,6 +862,88 @@ h2 {
     max-height: 400px;
     overflow-y: auto;
 }
+
+/* Augments section */
+.augments-section {
+    margin-top: 16px;
+}
+
+.augments-section h3 {
+    font-size: 12px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+}
+
+.augments-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.augment-tier-group {
+    background: #1a1a2e;
+    border: 1px solid #2a2a4a;
+    border-radius: 8px;
+    padding: 10px;
+    border-top: 2px solid;
+}
+
+.augment-tier-group.augment-prismatic { border-top-color: #b066ff; }
+.augment-tier-group.augment-gold { border-top-color: #ffd700; }
+.augment-tier-group.augment-silver { border-top-color: #c0c0c0; }
+
+.augment-tier-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+.augment-prismatic .augment-tier-label { color: #b066ff; }
+.augment-gold .augment-tier-label { color: #ffd700; }
+.augment-silver .augment-tier-label { color: #c0c0c0; }
+
+.augment-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+    font-size: 12px;
+    border-bottom: 1px solid #2a2a4a10;
+}
+
+.augment-item:last-child { border-bottom: none; }
+
+.augment-name {
+    flex: 1;
+    color: #e0e0e0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.augment-grade {
+    font-weight: 700;
+    font-size: 11px;
+    min-width: 20px;
+    text-align: center;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.augment-rate {
+    font-size: 10px;
+    color: #888;
+    min-width: 36px;
+    text-align: right;
+}
+
+/* Detail view augments get more room */
+.detail-build .augments-section { margin-top: 20px; }
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: #0f0f1a; }
