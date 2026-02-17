@@ -1,0 +1,10 @@
+{
+  "files.watcherExclude": {
+    "**/dist/**": true,
+    "**/build-out/**": true
+  },
+  "git.watcherExclude": {
+    "**/dist/**": true,
+    "**/build-out/**": true
+  }
+}

@@ -318,3 +318,9 @@ app.on('window-all-closed', () => {
     if (server) server.close();
     app.quit();
 });
+
+// Force-exit on quit to prevent zombie Electron renderer/GPU processes
+app.on('quit', () => {
+    if (server) server.close();
+    setTimeout(() => process.exit(0), 1000);
+});
