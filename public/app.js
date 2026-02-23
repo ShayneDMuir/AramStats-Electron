@@ -5,6 +5,12 @@ let currentSort = 'winRate';
 let ws;
 let currentBuildChampId = null;
 
+function isRemake(match) {
+    if (match.gameDuration && match.gameDuration < 300) return true;
+    if (!match.gameDuration && match.kills === 0 && match.deaths === 0 && match.assists === 0 && match.damage < 500) return true;
+    return false;
+}
+
 const champSelectView = document.getElementById('champ-select-view');
 const tierListView = document.getElementById('tier-list-view');
 const loadingView = document.getElementById('loading-view');
@@ -125,11 +131,11 @@ function createChampionCard(championId, opts = {}) {
     return card;
 }
 
-function renderBuildsInto(container, builds, boots) {
+function renderBuildsInto(container, builds, starters, boots) {
     container.innerHTML = '';
     if (!builds || builds.length === 0) return false;
 
-    // Get top boots to insert into build path
+    const topStarter = (starters && starters.length > 0) ? starters[0].items : [];
     const topBoot = (boots && boots.length > 0) ? boots[0].items[0] : null;
 
     for (const build of builds) {
@@ -153,10 +159,16 @@ function renderBuildsInto(container, builds, boots) {
         const itemsContainer = document.createElement('div');
         itemsContainer.className = 'build-items';
 
-        // Build full item sequence: [item1] > [boots] > [item2] > [item3]
-        const fullItems = [...build.items];
+        // Full build: [starters] > [boots] > [core items]
+        const fullItems = [];
+        for (const s of topStarter) {
+            fullItems.push({ ...s, isStarter: true });
+        }
         if (topBoot) {
-            fullItems.splice(1, 0, { ...topBoot, isBoot: true });
+            fullItems.push({ ...topBoot, isBoot: true });
+        }
+        for (const item of build.items) {
+            fullItems.push(item);
         }
 
         for (let i = 0; i < fullItems.length; i++) {
@@ -168,7 +180,7 @@ function renderBuildsInto(container, builds, boots) {
                 itemsContainer.appendChild(arrow);
             }
             const el = document.createElement('div');
-            el.className = 'build-item' + (item.isBoot ? ' build-item-boot' : '');
+            el.className = 'build-item' + (item.isBoot ? ' build-item-boot' : '') + (item.isStarter ? ' build-item-starter' : '');
             el.innerHTML = `
                 <img src="${item.icon}" alt="${item.name}" loading="lazy">
                 <div class="item-tooltip">${item.name}</div>
@@ -240,28 +252,29 @@ function renderBuildExtras(container, starters, boots) {
 }
 
 async function fetchBuild(championId) {
-    if (championId === currentBuildChampId) return;
-    currentBuildChampId = championId;
-    try {
-        const res = await fetch(`/api/build/${championId}`);
-        const data = await res.json();
-        if (renderBuildsInto(buildItemsEl, data.builds)) {
-            renderBuildExtras(document.getElementById('build-starters'), data.starters, data.boots);
-            renderSkillOrder(document.getElementById('skill-order'), data.skillOrder);
-            buildSection.classList.remove('hidden');
-        } else {
+    if (championId !== currentBuildChampId) {
+        currentBuildChampId = championId;
+        try {
+            const res = await fetch(`/api/build/${championId}`);
+            const data = await res.json();
+            if (renderBuildsInto(buildItemsEl, data.builds, data.starters, data.boots)) {
+                renderBuildExtras(document.getElementById('build-starters'), data.starters, data.boots);
+                renderSkillOrder(document.getElementById('skill-order'), data.skillOrder);
+                buildSection.classList.remove('hidden');
+            } else {
+                buildSection.classList.add('hidden');
+            }
+        } catch (e) {
+            console.error('Failed to fetch build:', e);
             buildSection.classList.add('hidden');
         }
-    } catch (e) {
-        console.error('Failed to fetch build:', e);
-        buildSection.classList.add('hidden');
-    }
 
-    // Fetch augments in parallel (non-blocking)
-    fetch(`/api/augments/${championId}`)
-        .then(r => r.json())
-        .then(augments => renderAugments(document.getElementById('augments-section'), augments))
-        .catch(() => {});
+        // Fetch augments
+        fetch(`/api/augments/${championId}`)
+            .then(r => r.json())
+            .then(augments => renderAugments(document.getElementById('augments-section'), augments))
+            .catch(() => {});
+    }
 }
 
 async function showChampDetail(championId) {
@@ -290,7 +303,7 @@ async function showChampDetail(championId) {
         const res = await fetch(`/api/build/${championId}`);
         const data = await res.json();
         renderBuildExtras(document.getElementById('detail-starters'), data.starters, data.boots);
-        renderBuildsInto(detailBuildItemsEl, data.builds);
+        renderBuildsInto(detailBuildItemsEl, data.builds, data.starters, data.boots);
         renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder);
     } catch (e) {
         detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Could not load builds</div>';
@@ -340,31 +353,8 @@ function renderAugments(container, augments) {
     container.innerHTML = html;
 }
 
-// Damage type overrides for champions whose primary tag doesn't reflect their damage
-const AP_CHAMPIONS = new Set([
-    'Akali','Diana','Ekko','Evelynn','Fizz','Katarina','LeBlanc','Nidalee','Elise',  // AP assassins
-    'Mordekaiser','Singed','Rumble','Lillia','Gwen','Sylas',                          // AP fighters
-    'Amumu','Galio','Maokai','Nunu','Zac',                                            // AP tanks
-]);
-const MIXED_CHAMPIONS = new Set([
-    'Corki','Kaisa','Shyvana','Jax','Volibear','Udyr','TwistedFate',
-]);
-
-function getDamageType(champ) {
-    if (!champ) return 'unknown';
-    if (AP_CHAMPIONS.has(champ.id)) return 'ap';
-    if (MIXED_CHAMPIONS.has(champ.id)) return 'mixed';
-    const primary = champ.tags && champ.tags[0];
-    if (primary === 'Mage' || primary === 'Support') return 'ap';
-    if (primary === 'Marksman' || primary === 'Assassin' || primary === 'Fighter') return 'ad';
-    if (primary === 'Tank') return 'mixed';
-    return 'ad';
-}
-
-function getRole(champ) {
-    if (!champ || !champ.tags) return 'Unknown';
-    return champ.tags[0] || 'Unknown';
-}
+// Use shared champion classification module (loaded via <script src="/champion-classes.js">)
+const { getDamageType, getRole } = ChampionClasses;
 
 function renderTeamComp(container, championIds) {
     const champs = championIds.map(id => champions[id]).filter(Boolean);
@@ -620,7 +610,9 @@ async function showProfile() {
             }
         });
 
-        // Overall summary
+        // Overall summary (exclude remakes)
+        const history = data.matchHistory || [];
+        const nonRemakeHistory = history.filter(m => !isRemake(m));
         let totalGames = 0, totalWins = 0;
         const statEntries = Object.entries(data.stats);
         for (const [, s] of statEntries) {
@@ -734,7 +726,6 @@ async function showProfile() {
 
         // Match history
         const matchesEl = document.getElementById('profile-matches');
-        const history = data.matchHistory || [];
         if (history.length > 0) {
             let matchHtml = `<div class="collapsible-section">
                 <div class="collapsible-header" data-target="matches-body">
@@ -747,8 +738,9 @@ async function showProfile() {
                 const champ = champions[m.championId];
                 const champName = champ ? champ.name : 'Unknown';
                 const champIcon = champ ? champ.icon : '';
-                const resultClass = m.win ? 'win' : 'loss';
-                const resultText = m.win ? 'W' : 'L';
+                const remake = isRemake(m);
+                const resultClass = remake ? 'remake' : (m.win ? 'win' : 'loss');
+                const resultText = remake ? 'R' : (m.win ? 'W' : 'L');
                 const kda = `${m.kills}/${m.deaths}/${m.assists}`;
                 const date = new Date(m.date);
                 const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

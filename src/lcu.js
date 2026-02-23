@@ -76,6 +76,7 @@ class LcuClient extends EventEmitter {
                         deaths: participant.stats.deaths,
                         assists: participant.stats.assists,
                         damage: participant.stats.totalDamageDealtToChampions,
+                        gameDuration: g.gameDuration || 0,
                         date: g.gameCreation,
                     });
                 }

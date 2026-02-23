@@ -47,8 +47,8 @@ class AugmentFetcher {
     }
 
     parseAugments(html) {
-        // Each augment card has border-rarity-{tier}/60, name in text-rarity-{tier}, grade in bg-tier-{x}/20, and appearance rate
-        const cardRegex = /border-rarity-(\w+)\/60.*?font-medium truncate text-rarity-\w+">\s*([^<]+?)\s*<\/span>.*?bg-tier-(\w)\/20[^>]*>(\w+)<\/span>.*?Appearance rate:.*?<span[^>]*>([\d.]+)%<\/span>/gs;
+        // Each augment card: border-rarity-{tier}/60, name in text-rarity-{tier}, appearance rate
+        const cardRegex = /border-rarity-(\w+)\/60.*?font-medium truncate text-rarity-\w+">\s*([^<]+?)\s*<\/span>.*?Appearance rate:.*?<span[^>]*>([\d.]+)%<\/span>/gs;
 
         const augments = { prismatic: [], gold: [], silver: [] };
         let match;
@@ -56,10 +56,15 @@ class AugmentFetcher {
         while ((match = cardRegex.exec(html)) !== null) {
             const tier = match[1].toLowerCase();   // prismatic, gold, silver
             const name = match[2].trim().replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-            const grade = match[4];                 // S, A, B, C, D
-            const appearanceRate = parseFloat(match[5]);
+            const appearanceRate = parseFloat(match[3]);
 
             if (augments[tier]) {
+                // Grade by appearance rate within tier
+                let grade;
+                if (appearanceRate >= 12) grade = 'S';
+                else if (appearanceRate >= 8) grade = 'A';
+                else if (appearanceRate >= 5) grade = 'B';
+                else grade = 'C';
                 augments[tier].push({ name, grade, appearanceRate });
             }
         }

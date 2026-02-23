@@ -423,9 +423,17 @@ h2 {
     transition: all 0.2s;
 }
 
+.build-item.build-item-starter,
+.build-item.build-item-boot {
+    opacity: 0.6;
+    width: 36px;
+    height: 36px;
+}
+
 .build-item:hover {
     border-color: #7b68ee;
     transform: scale(1.1);
+    opacity: 1;
 }
 
 .build-item img {
@@ -561,6 +569,12 @@ h2 {
 .detail-build .build-item {
     width: 56px;
     height: 56px;
+}
+
+.detail-build .build-item.build-item-starter,
+.detail-build .build-item.build-item-boot {
+    width: 44px;
+    height: 44px;
 }
 
 .tier-grid .champion-card {
@@ -765,6 +779,13 @@ h2 {
 
 .match-result.win { color: #4caf50; }
 .match-result.loss { color: #e74c3c; }
+.match-result.remake { color: #666; }
+
+.match-row.remake {
+    background: rgba(100, 100, 100, 0.06);
+    border-left-color: #555;
+    opacity: 0.6;
+}
 
 .match-grade {
     font-weight: 700;
@@ -863,6 +884,25 @@ h2 {
     overflow-y: auto;
 }
 
+/* Build + Augments side-by-side layout */
+.build-augment-row {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.build-col {
+    flex: 1 1 400px;
+    min-width: 0;
+}
+
+.build-augment-row > .augments-section {
+    flex: 1 1 220px;
+    max-width: 300px;
+    margin-top: 0;
+}
+
 /* Augments section */
 .augments-section {
     margin-top: 16px;
@@ -878,8 +918,8 @@ h2 {
 
 .augments-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    grid-template-columns: 1fr;
+    gap: 8px;
 }
 
 .augment-tier-group {

@@ -19,7 +19,7 @@ Steps:
    - ## Install section
    - Note about auto-update for existing users
 
-8. **Build installer**: Run `npm run build` (NOT `npm run publish` — we upload manually).
+8. **Build installer**: Run `npm run build:installer` (NOT `npm run publish` — we upload manually).
 
 9. **Upload artifacts**: Run `gh release upload v{version}` with the installer exe and blockmap from the `dist/` folder.
 

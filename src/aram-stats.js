@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
 const { app } = require('electron');
+const { getDamageType, getRole, analyzeTeamComp } = require('./champion-classes');
 
 // Use userData for packaged app (writable), local data folder for dev
 const isPackaged = app && app.isPackaged;
@@ -204,29 +205,112 @@ class AramStats {
     }
 
     // Get suggestion: should you keep your champ or swap?
-    getSuggestion(yourChampId, benchChampIds) {
+    // Uses composite scoring: winRate + balance + role + synergy bonuses
+    getSuggestion(yourChampId, benchChampIds, teamChampIds) {
         const yours = this.getTier(yourChampId);
-        const ranked = this.rankChampions(benchChampIds);
-        const best = ranked[0];
 
-        if (!best || yourChampId === 0) {
+        if (!yourChampId || yourChampId === 0 || benchChampIds.length === 0) {
             return { action: 'wait', message: 'Waiting for champion...' };
         }
 
-        const diff = best.winRate - yours.winRate;
-        if (diff >= 3) {
-            const champ = this.dataDragon.getChampion(best.championId);
+        const getChamp = (id) => this.dataDragon.getChampion(id);
+
+        // Current team comp (all teammates including you)
+        const currentComp = analyzeTeamComp(teamChampIds || [], getChamp);
+
+        // Score each bench champion
+        let bestScore = -Infinity;
+        let bestChampId = null;
+        let bestReason = '';
+
+        for (const benchId of benchChampIds) {
+            const benchTier = this.getTier(benchId);
+            const winRateScore = benchTier.winRate - yours.winRate;
+
+            // Simulate swapping: replace your champ with bench champ
+            const swappedTeam = (teamChampIds || []).map(id => id === yourChampId ? benchId : id);
+            const swappedComp = analyzeTeamComp(swappedTeam, getChamp);
+
+            const benchChamp = getChamp(benchId);
+            const benchDmg = getDamageType(benchChamp);
+            const benchRole = getRole(benchChamp);
+
+            // Calculate bonuses and pick the most impactful reason
+            let balanceBonus = 0;
+            let balanceReason = '';
+            if (currentComp.ad >= 4 && benchDmg === 'ap') {
+                balanceBonus = 2;
+                balanceReason = 'team is heavy AD, needs AP';
+            } else if (currentComp.ap >= 4 && benchDmg === 'ad') {
+                balanceBonus = 2;
+                balanceReason = 'team is heavy AP, needs AD';
+            }
+
+            let roleBonus = 0;
+            let roleReason = '';
+            if (!currentComp.hasFrontline) {
+                if (benchRole === 'Tank') {
+                    roleBonus = 1.5;
+                    roleReason = 'team needs a frontline';
+                } else if (benchRole === 'Fighter') {
+                    roleBonus = 1;
+                    roleReason = 'team needs a frontline';
+                }
+            } else if (!currentComp.hasTank && benchRole === 'Tank') {
+                roleBonus = 1;
+                roleReason = 'team needs a tank';
+            }
+
+            let synergyBonus = 0;
+            let synergyReason = '';
+            const RANGED_ROLES = new Set(['Mage', 'Marksman', 'Support']);
+            const MELEE_ROLES = new Set(['Tank', 'Fighter', 'Assassin']);
+            if (currentComp.allMelee && RANGED_ROLES.has(benchRole)) {
+                synergyBonus = 0.5;
+                synergyReason = 'team is all melee';
+            } else if (currentComp.allRanged && MELEE_ROLES.has(benchRole)) {
+                synergyBonus = 0.5;
+                synergyReason = 'team is all ranged, needs engage';
+            }
+
+            const composite = winRateScore + balanceBonus + roleBonus + synergyBonus;
+
+            if (composite > bestScore) {
+                bestScore = composite;
+                bestChampId = benchId;
+                // Pick the highest-value reason, or fall back to win rate
+                if (balanceBonus >= roleBonus && balanceBonus > 0) {
+                    bestReason = balanceReason;
+                } else if (roleBonus > 0) {
+                    bestReason = roleReason;
+                } else if (synergyBonus > 0) {
+                    bestReason = synergyReason;
+                } else {
+                    bestReason = '';
+                }
+            }
+        }
+
+        if (bestChampId === null) {
+            return { action: 'keep', message: `Keep your champion (${yours.winRate}% WR)`, target: null };
+        }
+
+        const bestTier = this.getTier(bestChampId);
+        const bestChamp = getChamp(bestChampId);
+        const bestName = bestChamp ? bestChamp.name : 'Unknown';
+        const reasonSuffix = bestReason ? ` \u2014 ${bestReason}` : '';
+
+        if (bestScore >= 3) {
             return {
                 action: 'swap',
-                message: `Swap to ${champ ? champ.name : 'Unknown'} (${best.winRate}% WR)`,
-                target: best
+                message: `Swap to ${bestName} (${bestTier.winRate}% WR)${reasonSuffix}`,
+                target: { championId: bestChampId, ...bestTier }
             };
-        } else if (diff >= 1) {
-            const champ = this.dataDragon.getChampion(best.championId);
+        } else if (bestScore >= 1.5) {
             return {
                 action: 'consider',
-                message: `Consider ${champ ? champ.name : 'Unknown'} (${best.winRate}% vs your ${yours.winRate}%)`,
-                target: best
+                message: `Consider ${bestName} (${bestTier.winRate}% vs your ${yours.winRate}%)${reasonSuffix}`,
+                target: { championId: bestChampId, ...bestTier }
             };
         } else {
             return {
@@ -294,9 +378,14 @@ class AramStats {
         const GRADE_VALUES = { 'S+': 9, 'S': 8, 'S-': 7, 'A+': 6, 'A': 5, 'A-': 4, 'B+': 3, 'B': 2, 'B-': 1, 'C+': 0, 'C': 0, 'C-': 0, 'D+': 0, 'D': 0, 'D-': 0 };
         const GRADE_LABELS = ['D', 'B-', 'B', 'B+', 'A-', 'A', 'A+', 'S-', 'S', 'S+'];
 
-        // Rebuild stats from all matches
+        // Rebuild stats from all matches (excluding remakes)
         const champStats = {};
         for (const m of merged) {
+            // Skip remakes: gameDuration < 300s, or for old cached matches without
+            // gameDuration use heuristic: zero KDA and very low damage
+            if (m.gameDuration && m.gameDuration < 300) continue;
+            if (!m.gameDuration && m.kills === 0 && m.deaths === 0 && m.assists === 0 && m.damage < 500) continue;
+
             const champId = m.championId;
             if (!champStats[champId]) {
                 champStats[champId] = { wins: 0, games: 0, kills: 0, deaths: 0, assists: 0, damage: 0, gradeTotal: 0, gradeCount: 0 };

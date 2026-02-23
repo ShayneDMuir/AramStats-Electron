@@ -31,6 +31,11 @@ function startServer() {
 
     expressApp.use(express.static(path.join(__dirname, 'public')));
 
+    // Serve shared champion-classes module for browser use
+    expressApp.get('/champion-classes.js', (req, res) => {
+        res.sendFile(path.join(__dirname, 'src', 'champion-classes.js'));
+    });
+
     const dataDragon = new DataDragon();
     const riotApi = new RiotApi(process.env.RIOT_API_KEY, process.env.REGION || 'oc1');
     const aramStats = new AramStats(riotApi, dataDragon);
@@ -66,7 +71,8 @@ function startServer() {
         const you = session.myTeam.find(p => p.isLocalPlayer);
         const yourChampId = you ? you.championId : 0;
         const benchIds = session.benchChampions.map(b => b.championId).filter(id => id > 0);
-        session.suggestion = aramStats.getSuggestion(yourChampId, benchIds);
+        const teamIds = session.myTeam.map(p => p.championId).filter(id => id > 0);
+        session.suggestion = aramStats.getSuggestion(yourChampId, benchIds, teamIds);
         session.benchRanked = aramStats.rankChampions(benchIds);
         broadcast('champ-select:update', session);
     });
