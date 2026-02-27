@@ -171,18 +171,32 @@ class BuildFetcher {
         }
     }
 
+    deduplicateBuilds(builds) {
+        const unique = [];
+        for (const build of builds) {
+            const ids = build.items.map(i => i.id);
+            const tooSimilar = unique.some(kept => {
+                const keptSet = new Set(kept.items.map(i => i.id));
+                const overlap = ids.filter(id => keptSet.has(id)).length;
+                return overlap / ids.length >= 2 / 3;
+            });
+            if (!tooSimilar) unique.push(build);
+        }
+        return unique;
+    }
+
     formatResult(rawData, champId) {
         // Support both old cache format (array) and new format (object with builds/starters/boots)
         const rawBuilds = Array.isArray(rawData) ? rawData : (rawData.builds || []);
         const rawStarters = Array.isArray(rawData) ? [] : (rawData.starters || []);
         const rawBoots = Array.isArray(rawData) ? [] : (rawData.boots || []);
 
-        const builds = rawBuilds.map((build, idx) => ({
+        const builds = this.deduplicateBuilds(rawBuilds.map((build, idx) => ({
             buildName: `Build ${idx + 1}`,
             items: this.resolveItemIds(build.items),
             pickRate: build.pickRate || 0,
             winRate: build.winRate || 0,
-        }));
+        })));
 
         const starters = rawStarters.map(s => ({
             items: this.resolveItemIds(s.items),
@@ -205,6 +219,7 @@ class BuildFetcher {
             starters,
             boots: bootsList,
             skillOrder: hardcoded.skillOrder,
+            rotation: hardcoded.rotation,
         };
     }
 

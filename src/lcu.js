@@ -8,6 +8,8 @@ class LcuClient extends EventEmitter {
         this.currentPuuid = null;
         this.currentSummonerId = null;
         this.summonerName = null;
+        this.profileIconId = null;
+        this.summonerLevel = null;
         this.credentials = null;
         this.ws = null;
     }
@@ -31,6 +33,14 @@ class LcuClient extends EventEmitter {
 
     getSummonerName() {
         return this.summonerName || null;
+    }
+
+    getProfileIconId() {
+        return this.profileIconId;
+    }
+
+    getSummonerLevel() {
+        return this.summonerLevel;
     }
 
     async getAramMatchHistory() {
@@ -78,6 +88,7 @@ class LcuClient extends EventEmitter {
                         damage: participant.stats.totalDamageDealtToChampions,
                         gameDuration: g.gameDuration || 0,
                         date: g.gameCreation,
+                        surrender: participant.stats.gameEndedInSurrender || false,
                     });
                 }
 
@@ -138,6 +149,8 @@ class LcuClient extends EventEmitter {
                             this.currentPuuid = summoner.puuid;
                             this.currentSummonerId = summoner.summonerId;
                             this.summonerName = summoner.gameName || summoner.displayName || null;
+                            this.profileIconId = summoner.profileIconId || null;
+                            this.summonerLevel = summoner.summonerLevel || null;
                             console.log(`Logged in as: ${this.summonerName}`);
                         }
                     } catch (e) {

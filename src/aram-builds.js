@@ -490,6 +490,68 @@ const CHAMPION_SKILLS = {
     Zyra:       ['Q W E', 'Q > W > E'],
 };
 
+// Champion-specific combat rotations (skill sequences for a typical trade/fight)
+// For champions where the maxOrder-derived rotation would be misleading
+const CHAMPION_ROTATIONS = {
+    // Engage ultimates — open with R
+    Malphite:    'R → E → Q → W',
+    Amumu:       'Q → R → W → E',
+    Zac:         'E → R → Q → W',
+    Annie:       'W → R → Q → W',
+    Diana:       'W → Q → R → Q',
+    Galio:       'E → Q → R → W',
+    JarvanIV:    'E → Q → R → W',
+    Leona:       'E → Q → R → W',
+    Lissandra:   'Q → W → R → Q',
+    Malzahar:    'E → W → Q → R',
+    Nunu:        'E → Q → R → W',
+    Orianna:     'Q → W → R → Q',
+    Sejuani:     'Q → R → E → W',
+    Vi:          'Q → R → E → Q',
+    Rammus:      'W → E → Q → R',
+    // Complex combos
+    Ahri:        'E → Q → W → R → Q',
+    Akali:       'Q → E → R → Q → E',
+    Brand:       'W → E → Q → R → W',
+    Ekko:        'Q → W → E → R → Q',
+    Ezreal:      'W → Q → E → R → Q',
+    Fizz:        'E → Q → W → R → E',
+    Katarina:    'Q → E → W → R → Q',
+    LeBlanc:     'W → Q → E → R → Q',
+    Lux:         'E → Q → R → E → Q',
+    Morgana:     'Q → W → E → R → Q',
+    Riven:       'Q → Q → Q → E → R → W',
+    Shaco:       'W → Q → E → R → E',
+    Syndra:      'W → Q → E → R → Q',
+    Veigar:      'E → W → Q → R → Q',
+    Xerath:      'E → Q → W → R → Q',
+    Yasuo:       'E → Q → R → Q → E',
+    Yone:        'E → Q → R → Q → E',
+    Zed:         'W → E → Q → R → Q',
+    Ziggs:       'W → Q → E → R → Q',
+    // Poke-first patterns
+    Jinx:        'W → Q → E → R → Q',
+    MissFortune: 'E → Q → R → Q',
+    Ashe:        'W → E → R → W → Q',
+    Caitlyn:     'W → E → Q → R → Q',
+    // Support rotations
+    Janna:       'W → Q → E → R',
+    Lulu:        'W → Q → E → R',
+    Nami:        'W → Q → E → R',
+    Sona:        'Q → W → E → R → Q',
+    Soraka:      'Q → W → E → R',
+    Thresh:      'Q → W → E → R',
+    Seraphine:   'E → Q → W → R → Q',
+};
+
+// Derive a basic rotation from maxOrder for champions without an explicit one
+function deriveRotation(maxOrder) {
+    const skills = maxOrder.split(' > ');
+    if (skills.length < 2) return null;
+    const [a, b] = skills;
+    return `${a} → ${b} → R → ${a} → ${b}`;
+}
+
 function resolveItems(templateKey, dataDragon) {
     const itemIds = BUILDS[templateKey] || BUILDS.AP_BURST;
     return itemIds.map(id => {
@@ -498,18 +560,33 @@ function resolveItems(templateKey, dataDragon) {
     });
 }
 
+function deduplicateBuilds(builds) {
+    const unique = [];
+    for (const build of builds) {
+        const ids = build.items.map(i => i.id);
+        const tooSimilar = unique.some(kept => {
+            const keptSet = new Set(kept.items.map(i => i.id));
+            const overlap = ids.filter(id => keptSet.has(id)).length;
+            return overlap / ids.length >= 2 / 3;
+        });
+        if (!tooSimilar) unique.push(build);
+    }
+    return unique;
+}
+
 function getBuilds(championStringId, dataDragon) {
     const primary = CHAMPION_BUILDS[championStringId] || 'AP_BURST';
     const altKeys = CHAMPION_ALT_BUILDS[championStringId] || BUILD_ALTERNATIVES[primary] || ['AP_POKE', 'AP_DPS'];
 
     const keys = [primary, ...altKeys];
-    const builds = keys.map(key => ({
+    const builds = deduplicateBuilds(keys.map(key => ({
         buildName: BUILD_NAMES[key] || key.replace(/_/g, ' '),
         items: resolveItems(key, dataDragon),
-    }));
+    })));
 
     const skills = CHAMPION_SKILLS[championStringId] || ['Q W E', 'Q > W > E'];
-    return { builds, skillOrder: { first3: skills[0], maxOrder: skills[1] } };
+    const rotation = CHAMPION_ROTATIONS[championStringId] || deriveRotation(skills[1]);
+    return { builds, skillOrder: { first3: skills[0], maxOrder: skills[1] }, rotation };
 }
 
 function getBuildByChampionKey(championKey, dataDragon) {

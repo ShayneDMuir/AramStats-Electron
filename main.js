@@ -18,6 +18,27 @@ const { getBuildByChampionKey } = require('./src/aram-builds');
 const { BuildFetcher } = require('./src/build-fetcher');
 const { AugmentFetcher } = require('./src/augment-fetcher');
 
+const CHANGELOG = {
+    '1.0.7': [
+        'Surrender (FF) indicator on losses in match history',
+        'Single Refresh Stats button in profile now refreshes both tier data and match history',
+        'Change notes popup on app update',
+    ],
+    '1.0.6': [
+        'Team-balance-aware swap suggestions — considers damage type, roles, and frontline needs',
+        'Suggestion banner now explains why to swap (e.g. "team is heavy AD, needs AP")',
+        'Starter items shown in build recommendations',
+        'Builds and augments displayed side-by-side',
+        'Remakes flagged in match history instead of counting as losses',
+    ],
+    '1.0.5': [
+        'Fixed zombie Electron processes on quit',
+    ],
+    '1.0.4': [
+        'ARAM Mayhem augment suggestions per champion',
+    ],
+};
+
 let mainWindow;
 let overlayWindow;
 let server;
@@ -102,6 +123,11 @@ function startServer() {
     //     startGameTimePolling();
     // });
 
+    expressApp.get('/api/version', (req, res) => {
+        const version = app.getVersion();
+        res.json({ version, notes: CHANGELOG[version] || [] });
+    });
+
     expressApp.get('/api/champions', (req, res) => res.json(dataDragon.getChampionMap()));
     expressApp.get('/api/tiers', async (req, res) => {
         try { res.json(await aramStats.getAllTiers()); }
@@ -140,7 +166,10 @@ function startServer() {
         const stats = aramStats.getPersonalStats();
         const matchHistory = aramStats.getMatchHistory();
         const summonerName = lcuClient.getSummonerName();
-        res.json({ stats, matchHistory, summonerName });
+        const profileIconId = lcuClient.getProfileIconId();
+        const summonerLevel = lcuClient.getSummonerLevel();
+        const profileIconUrl = profileIconId ? dataDragon.getProfileIconUrl(profileIconId) : null;
+        res.json({ stats, matchHistory, summonerName, profileIconUrl, summonerLevel });
     });
 
     expressApp.post('/api/profile/refresh', async (req, res) => {

@@ -109,6 +109,10 @@ class DataDragon {
     getItemMap() {
         return this.items;
     }
+
+    getProfileIconUrl(iconId) {
+        return `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/profileicon/${iconId}.png`;
+    }
 }
 
 module.exports = { DataDragon };

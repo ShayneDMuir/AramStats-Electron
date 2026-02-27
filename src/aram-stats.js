@@ -205,7 +205,7 @@ class AramStats {
     }
 
     // Get suggestion: should you keep your champ or swap?
-    // Uses composite scoring: winRate + balance + role + synergy bonuses
+    // Uses composite scoring: winRate + balance + role + synergy + personal skill bonuses
     getSuggestion(yourChampId, benchChampIds, teamChampIds) {
         const yours = this.getTier(yourChampId);
 
@@ -218,10 +218,15 @@ class AramStats {
         // Current team comp (all teammates including you)
         const currentComp = analyzeTeamComp(teamChampIds || [], getChamp);
 
+        // Player's personal stats for their current champion (for relative comparisons)
+        const MIN_SKILL_GAMES = 5;
+        const yourPersonal = this.personalStats[yourChampId];
+
         // Score each bench champion
         let bestScore = -Infinity;
         let bestChampId = null;
         let bestReason = '';
+        const allBenchScores = [];
 
         for (const benchId of benchChampIds) {
             const benchTier = this.getTier(benchId);
@@ -273,18 +278,54 @@ class AramStats {
                 synergyReason = 'team is all ranged, needs engage';
             }
 
-            const composite = winRateScore + balanceBonus + roleBonus + synergyBonus;
+            // Personal skill bonus: factor in the player's own performance data
+            let skillBonus = 0;
+            let skillReason = '';
+            const benchPersonal = this.personalStats[benchId];
+
+            if (benchPersonal && benchPersonal.games >= MIN_SKILL_GAMES) {
+                // How much better/worse does the player perform vs the op.gg baseline?
+                const deviation = benchPersonal.winRate - benchTier.winRate;
+                const confidence = Math.min(benchPersonal.games, 20) / 20;
+                skillBonus += (deviation / 10) * confidence;
+
+                if (skillBonus > 0.3) {
+                    skillReason = `your ${benchPersonal.winRate}% WR on this champion`;
+                }
+            }
+
+            // Extra nudge if player personally outperforms their current champion
+            if (yourPersonal && yourPersonal.games >= MIN_SKILL_GAMES &&
+                benchPersonal && benchPersonal.games >= MIN_SKILL_GAMES) {
+                const personalDiff = benchPersonal.winRate - yourPersonal.winRate;
+                if (personalDiff >= 15) {
+                    skillBonus += 0.8;
+                    skillReason = `you win ${benchPersonal.winRate}% here vs ${yourPersonal.winRate}% on yours`;
+                } else if (personalDiff >= 8) {
+                    skillBonus += 0.4;
+                    if (!skillReason) skillReason = `you perform better on this champion personally`;
+                }
+            }
+
+            // Cap skill influence so it doesn't completely override team comp factors
+            skillBonus = Math.max(-1.5, Math.min(1.5, skillBonus));
+
+            const composite = winRateScore + balanceBonus + roleBonus + synergyBonus + skillBonus;
+
+            allBenchScores.push({ championId: benchId, score: composite, winRate: benchTier.winRate });
 
             if (composite > bestScore) {
                 bestScore = composite;
                 bestChampId = benchId;
-                // Pick the highest-value reason, or fall back to win rate
+                // Pick the highest-value reason, or fall back to skill/win rate
                 if (balanceBonus >= roleBonus && balanceBonus > 0) {
                     bestReason = balanceReason;
                 } else if (roleBonus > 0) {
                     bestReason = roleReason;
                 } else if (synergyBonus > 0) {
                     bestReason = synergyReason;
+                } else if (skillReason) {
+                    bestReason = skillReason;
                 } else {
                     bestReason = '';
                 }
@@ -313,10 +354,16 @@ class AramStats {
                 target: { championId: bestChampId, ...bestTier }
             };
         } else {
+            const safeSwaps = allBenchScores
+                .filter(s => s.score >= -1.5)
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 4)
+                .map(s => ({ championId: s.championId, winRate: s.winRate }));
             return {
                 action: 'keep',
                 message: `Keep your champion (${yours.winRate}% WR)`,
-                target: null
+                target: null,
+                safeSwaps,
             };
         }
     }

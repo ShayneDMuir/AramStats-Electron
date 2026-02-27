@@ -74,6 +74,25 @@ async function init() {
     showView('tier-list');
     renderTierList();
     connectWS();
+    checkChangelog();
+}
+
+async function checkChangelog() {
+    try {
+        const res = await fetch('/api/version');
+        const { version, notes } = await res.json();
+        if (notes.length === 0) return;
+        const lastSeen = localStorage.getItem('lastSeenVersion');
+        if (lastSeen === version) return;
+
+        document.getElementById('changelog-version').textContent = version;
+        document.getElementById('changelog-notes').innerHTML = notes.map(n => `<li>${n}</li>`).join('');
+        document.getElementById('changelog-modal').style.display = 'flex';
+        document.getElementById('changelog-close').addEventListener('click', () => {
+            document.getElementById('changelog-modal').style.display = 'none';
+            localStorage.setItem('lastSeenVersion', version);
+        });
+    } catch (e) { /* ignore */ }
 }
 
 const profileView = document.getElementById('profile-view');
@@ -86,6 +105,7 @@ function showView(name) {
     champDetailView.classList.toggle('hidden', name !== 'champ-detail');
     profileView.classList.toggle('hidden', name !== 'profile');
     loadingView.classList.toggle('hidden', name !== 'loading');
+    refreshBtn.classList.toggle('hidden', name === 'profile');
 }
 
 function showSuggestion(suggestion) {
@@ -93,6 +113,23 @@ function showSuggestion(suggestion) {
     const icons = { swap: '>>>', consider: '~', keep: '<<<', wait: '...' };
     suggestionIcon.textContent = icons[suggestion.action] || '';
     suggestionText.textContent = suggestion.message;
+
+    const safeSwapsEl = document.getElementById('suggestion-safe-swaps');
+    if (suggestion.safeSwaps && suggestion.safeSwaps.length > 0) {
+        const items = suggestion.safeSwaps.map(s => {
+            const champ = champions[s.championId];
+            if (!champ) return '';
+            return `<span class="suggestion-safe-swap">
+                <img src="${champ.icon}" alt="${champ.name}">
+                ${champ.name} ${s.winRate}%
+            </span>`;
+        }).join('');
+        safeSwapsEl.innerHTML = `<span class="safe-swaps-label">Also safe:</span>${items}`;
+        safeSwapsEl.classList.remove('hidden');
+    } else {
+        safeSwapsEl.classList.add('hidden');
+        safeSwapsEl.innerHTML = '';
+    }
 }
 
 function hideSuggestion() {
@@ -193,13 +230,21 @@ function renderBuildsInto(container, builds, starters, boots) {
     return true;
 }
 
-function renderSkillOrder(container, skillOrder) {
+function renderSkillOrder(container, skillOrder, rotation) {
     if (!skillOrder) { container.innerHTML = ''; return; }
     const makeKey = (k) => `<span class="skill-key skill-${k}">${k}</span>`;
     const makeArrow = () => `<span class="skill-arrow">\u203A</span>`;
 
     const first3 = skillOrder.first3.split(' ').map(makeKey).join(makeArrow());
     const maxParts = skillOrder.maxOrder.split(' > ').map(makeKey).join(makeArrow());
+
+    let rotHtml = '';
+    if (rotation) {
+        rotHtml = rotation.split(' → ').map(part => {
+            const p = part.trim();
+            return ['Q', 'W', 'E', 'R'].includes(p) ? makeKey(p) : `<span class="skill-arrow" style="font-style:italic;opacity:0.6;">${p}</span>`;
+        }).join(makeArrow());
+    }
 
     container.innerHTML = `
         <div>
@@ -210,6 +255,10 @@ function renderSkillOrder(container, skillOrder) {
             <span class="skill-label">Max Order</span>
             <div class="skill-sequence">${maxParts}</div>
         </div>
+        ${rotation ? `<div>
+            <span class="skill-label">Rotation</span>
+            <div class="skill-sequence">${rotHtml}</div>
+        </div>` : ''}
     `;
 }
 
@@ -259,7 +308,7 @@ async function fetchBuild(championId) {
             const data = await res.json();
             if (renderBuildsInto(buildItemsEl, data.builds, data.starters, data.boots)) {
                 renderBuildExtras(document.getElementById('build-starters'), data.starters, data.boots);
-                renderSkillOrder(document.getElementById('skill-order'), data.skillOrder);
+                renderSkillOrder(document.getElementById('skill-order'), data.skillOrder, data.rotation);
                 buildSection.classList.remove('hidden');
             } else {
                 buildSection.classList.add('hidden');
@@ -304,7 +353,7 @@ async function showChampDetail(championId) {
         const data = await res.json();
         renderBuildExtras(document.getElementById('detail-starters'), data.starters, data.boots);
         renderBuildsInto(detailBuildItemsEl, data.builds, data.starters, data.boots);
-        renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder);
+        renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder, data.rotation);
     } catch (e) {
         detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Could not load builds</div>';
     }
@@ -587,28 +636,45 @@ async function showProfile() {
         }
 
         const name = data.summonerName || 'My';
-        headerEl.innerHTML = `<h2>${name === 'My' ? 'My' : name + "'s"} ARAM Stats</h2>
-            <button id="profile-refresh-btn" class="btn" style="margin-left:auto;">Refresh Stats</button>`;
+        const iconHtml = data.profileIconUrl ? (() => {
+            const lvl = data.summonerLevel || 0;
+            const tier = lvl >= 500 ? 'challenger' : lvl >= 300 ? 'master' : lvl >= 200 ? 'diamond' : lvl >= 100 ? 'gold' : lvl >= 50 ? 'silver' : 'bronze';
+            return `<div class="profile-icon-wrap level-${tier}">
+                <img src="${data.profileIconUrl}" class="profile-icon-img" alt="Profile Icon">
+                <span class="profile-level-badge">${lvl}</span>
+            </div>`;
+        })() : '';
 
-        const prBtn = document.getElementById('profile-refresh-btn');
-        prBtn.addEventListener('click', async () => {
-            prBtn.textContent = 'Refreshing...';
-            prBtn.disabled = true;
-            try {
-                const r = await fetch('/api/profile/refresh', { method: 'POST' });
-                const result = await r.json();
-                if (result.newGames > 0) {
-                    prBtn.textContent = `Found ${result.newGames} new games!`;
-                    setTimeout(() => showProfile(), 1000);
-                } else {
-                    prBtn.textContent = 'Up to date!';
-                    setTimeout(() => { prBtn.textContent = 'Refresh Stats'; prBtn.disabled = false; }, 2000);
-                }
-            } catch (e) {
-                prBtn.textContent = 'Refresh failed';
-                setTimeout(() => { prBtn.textContent = 'Refresh Stats'; prBtn.disabled = false; }, 2000);
-            }
-        });
+        const MIN_GAMES = 10;
+        const top3 = Object.entries(data.stats || {})
+            .filter(([, s]) => s.games >= MIN_GAMES)
+            .sort((a, b) => b[1].winRate - a[1].winRate)
+            .slice(0, 3);
+
+        // Podium order: 2nd (left), 1st (centre), 3rd (right)
+        const podiumOrder = top3.length >= 2
+            ? [top3[1], top3[0], top3[2]].filter(Boolean)
+            : top3;
+        const podiumRanks = top3.length >= 2 ? [2, 1, 3] : [1, 2, 3];
+
+        const top3Html = top3.length > 0 ? `<div class="profile-top3">
+            <span class="top3-label">Top Champions</span>
+            <div class="podium">${podiumOrder.map(([champId, s], i) => {
+                const rank = podiumRanks[i];
+                const champ = champions[champId];
+                if (!champ) return '';
+                const wrClass = s.winRate >= 55 ? 'wr-high' : s.winRate >= 50 ? 'wr-mid' : 'wr-low';
+                return `<div class="podium-slot rank-${rank}">
+                    <div class="podium-champ-name">${champ.name}</div>
+                    <div class="podium-champ-wr ${wrClass}">${s.winRate}%</div>
+                    <div class="podium-games">${s.games}g</div>
+                    <img src="${champ.icon}" alt="${champ.name}" class="podium-icon">
+                    <div class="podium-base"><span class="podium-rank">${rank}</span></div>
+                </div>`;
+            }).join('')}</div>
+        </div>` : '';
+
+        headerEl.innerHTML = `${iconHtml}<h2>${name === 'My' ? 'My' : name + "'s"} ARAM Stats</h2>${top3Html}`;
 
         // Overall summary (exclude remakes)
         const history = data.matchHistory || [];
@@ -745,9 +811,11 @@ async function showProfile() {
                 const date = new Date(m.date);
                 const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
                 const gradeHtml = m.grade ? `<span class="match-grade grade-${m.grade[0].toLowerCase()}">${m.grade}</span>` : '';
+                const surrenderHtml = (!remake && !m.win && m.surrender) ? `<span class="match-surrender">FF</span>` : '';
 
                 matchHtml += `<div class="match-row ${resultClass}">
                     <span class="match-result ${resultClass}">${resultText}</span>
+                    ${surrenderHtml}
                     ${gradeHtml}
                     <img src="${champIcon}" alt="${champName}" width="32" height="32" class="profile-champ-icon">
                     <span class="match-champ">${champName}</span>

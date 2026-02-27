@@ -24,8 +24,11 @@
 
     <main>
         <div id="suggestion-banner" class="suggestion hidden">
-            <span id="suggestion-icon"></span>
-            <span id="suggestion-text"></span>
+            <div class="suggestion-main">
+                <span id="suggestion-icon"></span>
+                <span id="suggestion-text"></span>
+            </div>
+            <div id="suggestion-safe-swaps" class="suggestion-safe-swaps hidden"></div>
         </div>
 
         <div id="champ-select-view" class="view hidden">
@@ -112,6 +115,14 @@
             <p>Loading champion data...</p>
         </div>
     </main>
+
+    <div id="changelog-modal" class="changelog-overlay" style="display:none;">
+        <div class="changelog-modal">
+            <h2>What's New in v<span id="changelog-version"></span></h2>
+            <ul id="changelog-notes"></ul>
+            <button id="changelog-close" class="btn">Got it</button>
+        </div>
+    </div>
 
     <script src="/champion-classes.js"></script>
     <script src="app.js"></script>
