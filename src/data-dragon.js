@@ -10,6 +10,15 @@ const DATA_DIR = isPackaged
     : path.join(__dirname, '..', 'data');
 const CACHE_FILE = path.join(DATA_DIR, 'champions.json');
 const ITEMS_CACHE = path.join(DATA_DIR, 'items.json');
+const CACHE_TTL = 24 * 60 * 60 * 1000;
+
+function readJson(file) {
+    try {
+        return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : null;
+    } catch {
+        return null;
+    }
+}
 
 class DataDragon {
     constructor() {
@@ -23,75 +32,92 @@ class DataDragon {
             fs.mkdirSync(DATA_DIR, { recursive: true });
         }
 
-        // Check cache (valid for 24 hours)
-        if (fs.existsSync(CACHE_FILE)) {
-            const cached = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-            const age = Date.now() - (cached.timestamp || 0);
-            if (age < 24 * 60 * 60 * 1000) {
+        const cached = readJson(CACHE_FILE);
+        const fresh = cached && Date.now() - (cached.timestamp || 0) < CACHE_TTL;
+
+        if (fresh) {
+            this.version = cached.version;
+            this.champions = cached.champions;
+        } else {
+            try {
+                await this.fetchChampions();
+            } catch (e) {
+                // Offline or Data Dragon down: fall back to a stale cache rather than failing startup
+                if (!cached) throw e;
+                console.warn(`Data Dragon unreachable (${e.message}); using cached champions from ${cached.version}`);
                 this.version = cached.version;
                 this.champions = cached.champions;
-                await this.fetchItems();
-                return;
             }
         }
 
-        // Fetch latest version
-        const versionsRes = await fetch('https://ddragon.leagueoflegends.com/api/versions.json');
-        const versions = await versionsRes.json();
-        this.version = versions[0];
+        try {
+            await this.fetchItems();
+        } catch (e) {
+            console.warn(`Item data unavailable: ${e.message}`);
+        }
+    }
 
-        // Fetch champion data
-        const champRes = await fetch(`https://ddragon.leagueoflegends.com/cdn/${this.version}/data/en_US/champion.json`);
+    async fetchChampions() {
+        const versionsRes = await fetch('https://ddragon.leagueoflegends.com/api/versions.json');
+        if (!versionsRes.ok) throw new Error(`Data Dragon versions ${versionsRes.status}`);
+        const versions = await versionsRes.json();
+        const version = versions[0];
+
+        const champRes = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`);
+        if (!champRes.ok) throw new Error(`Data Dragon champions ${champRes.status}`);
         const champData = await champRes.json();
 
-        this.champions = {};
+        const champions = {};
         for (const [key, champ] of Object.entries(champData.data)) {
-            this.champions[champ.key] = {
+            champions[champ.key] = {
                 id: key,
                 name: champ.name,
                 key: parseInt(champ.key),
-                icon: `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/champion/${key}.png`,
+                icon: `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${key}.png`,
                 tags: champ.tags
             };
         }
 
-        // Save cache
+        this.version = version;
+        this.champions = champions;
         fs.writeFileSync(CACHE_FILE, JSON.stringify({
-            version: this.version,
-            champions: this.champions,
+            version,
+            champions,
             timestamp: Date.now()
         }, null, 2));
-
-        // Fetch item data
-        await this.fetchItems();
     }
 
     async fetchItems() {
-        if (fs.existsSync(ITEMS_CACHE)) {
-            const cached = JSON.parse(fs.readFileSync(ITEMS_CACHE, 'utf-8'));
-            const age = Date.now() - (cached.timestamp || 0);
-            if (age < 24 * 60 * 60 * 1000) {
-                this.items = cached.items;
-                return;
+        const cached = readJson(ITEMS_CACHE);
+        // Reuse the item cache only if it is recent and from the same patch as the champion data
+        if (cached && cached.version === this.version && Date.now() - (cached.timestamp || 0) < CACHE_TTL) {
+            this.items = cached.items;
+            return;
+        }
+
+        try {
+            const itemRes = await fetch(`https://ddragon.leagueoflegends.com/cdn/${this.version}/data/en_US/item.json`);
+            if (!itemRes.ok) throw new Error(`Data Dragon items ${itemRes.status}`);
+            const itemData = await itemRes.json();
+
+            this.items = {};
+            for (const [id, item] of Object.entries(itemData.data)) {
+                this.items[id] = {
+                    name: item.name,
+                    icon: `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/item/${id}.png`,
+                    gold: item.gold ? item.gold.total : 0
+                };
             }
+
+            fs.writeFileSync(ITEMS_CACHE, JSON.stringify({
+                version: this.version,
+                items: this.items,
+                timestamp: Date.now()
+            }, null, 2));
+        } catch (e) {
+            if (!cached) throw e;
+            this.items = cached.items;
         }
-
-        const itemRes = await fetch(`https://ddragon.leagueoflegends.com/cdn/${this.version}/data/en_US/item.json`);
-        const itemData = await itemRes.json();
-
-        this.items = {};
-        for (const [id, item] of Object.entries(itemData.data)) {
-            this.items[id] = {
-                name: item.name,
-                icon: `https://ddragon.leagueoflegends.com/cdn/${this.version}/img/item/${id}.png`,
-                gold: item.gold ? item.gold.total : 0
-            };
-        }
-
-        fs.writeFileSync(ITEMS_CACHE, JSON.stringify({
-            items: this.items,
-            timestamp: Date.now()
-        }, null, 2));
     }
 
     getChampionMap() {
