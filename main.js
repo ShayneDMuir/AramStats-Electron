@@ -20,6 +20,11 @@ const { AugmentFetcher } = require('./src/augment-fetcher');
 
 const CHANGELOG = {
     '1.0.8': [
+        'Fixed live tier list and builds: op.gg moved its ARAM pages, so they had stopped loading',
+        'Build pick/win rates show again (were showing 0% after an op.gg layout change)',
+        'Skill orders now come from live op.gg data instead of a fixed list',
+        'Fixed builds for Wukong, LeBlanc and Bel\'Veth, and added Ambessa, Locke, Yunara and Zaahen',
+        'Fallback builds updated for the current patch (removed items replaced)',
         'Updated to Electron 45 and latest Express, dotenv and auto-updater',
         'App now starts even when Riot Data Dragon is unreachable, using cached champion data',
         'Item data refreshes when a new patch drops instead of waiting for the cache to expire',

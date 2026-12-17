@@ -16,10 +16,8 @@ const BUILDS_CACHE = path.join(DATA_DIR, 'builds-cache.json');
 const BOOTS = new Set(['3006','3009','3020','3047','3111','3117','3158']);
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
-// op.gg uses lowercase champion IDs, but some need special mapping
-const OPGG_NAME_OVERRIDES = {
-    'MonkeyKing': 'wukong',
-};
+// op.gg uses lowercase Data Dragon champion IDs (e.g. MonkeyKing -> monkeyking); add exceptions here
+const OPGG_NAME_OVERRIDES = {};
 
 class BuildFetcher {
     constructor(dataDragon, fallbackGetBuild) {
@@ -78,10 +76,10 @@ class BuildFetcher {
         const results = [];
 
         for (const row of rows) {
-            const items = [...row.matchAll(/item\/(\d{4,5})\.png/g)].map(m => m[1]);
+            const items = [...row.matchAll(/item\/(\d{4,6})\.png/g)].map(m => m[1]);
             if (items.length === 0) continue;
 
-            const pcts = [...row.matchAll(/([\d.]+)<!-- -->%/g)].map(m => parseFloat(m[1]));
+            const pcts = [...row.matchAll(/([\d.]+)(?:<!-- -->)?%/g)].map(m => parseFloat(m[1]));
             const pickRate = pcts[0] || 0;
             const winRate = pcts[1] || 0;
 
@@ -91,9 +89,26 @@ class BuildFetcher {
         return results;
     }
 
+    // Most popular skill order: { first3: 'Q W E', maxOrder: 'Q > E > W' }, or null if not found
+    parseSkillOrder(html) {
+        const match = html.match(/<caption>SkillOrder Table<\/caption>(.*?)<\/table>/s);
+        if (!match) return null;
+
+        // First data row is the most picked order (header row has no <td>)
+        const row = (match[1].match(/<tr[^>]*>(?:(?!<\/tr>).)*<td.*?<\/tr>/s) || [])[0];
+        if (!row) return null;
+
+        // Skill icons carry an absolutely positioned key label; the level-by-level sequence uses plain labels
+        const maxOrder = [...row.matchAll(/<strong[^>]*class="absolute[^"]*"[^>]*>([QWE])<\/strong>/g)].map(m => m[1]);
+        const levels = [...row.matchAll(/<strong[^>]*class="inline-flex[^"]*"[^>]*>([QWER])<\/strong>/g)].map(m => m[1]);
+
+        if (maxOrder.length !== 3 || levels.length < 3) return null;
+        return { first3: levels.slice(0, 3).join(' '), maxOrder: maxOrder.join(' > ') };
+    }
+
     async fetchFromOpgg(championStringId) {
         const slug = this.getOpggSlug(championStringId);
-        const url = `https://www.op.gg/modes/aram/${slug}/build`;
+        const url = `https://op.gg/lol/modes/aram/${slug}/build`;
 
         const res = await fetch(url, {
             headers: {
@@ -112,8 +127,10 @@ class BuildFetcher {
         const boots = this.parseSection(html, 'Boots Table');
         const builds = this.parseSection(html, 'Builds Table').slice(0, 5);
 
+        const skillOrder = this.parseSkillOrder(html);
+
         if (builds.length === 0) throw new Error(`No core builds found for ${slug}`);
-        return { builds, starters, boots };
+        return { builds, starters, boots, skillOrder };
     }
 
     resolveItemIds(itemIds) {
@@ -210,16 +227,17 @@ class BuildFetcher {
             winRate: b.winRate || 0,
         }));
 
-        // Get skill order from hardcoded data (op.gg doesn't easily expose this)
-        const { getBuilds } = require('./aram-builds');
-        const hardcoded = getBuilds(champId, this.dataDragon);
+        // Prefer op.gg's most popular skill order; fall back to hardcoded data (e.g. old caches)
+        const { getBuilds, getRotation } = require('./aram-builds');
+        const skillOrder = (!Array.isArray(rawData) && rawData.skillOrder)
+            || getBuilds(champId, this.dataDragon).skillOrder;
 
         return {
             builds,
             starters,
             boots: bootsList,
-            skillOrder: hardcoded.skillOrder,
-            rotation: hardcoded.rotation,
+            skillOrder,
+            rotation: getRotation(champId, skillOrder.maxOrder),
         };
     }
 

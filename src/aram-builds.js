@@ -8,30 +8,30 @@ const BUILDS = {
     AP_BURST: ['6655', '4645', '3089', '3135', '3157', '3102'],
     // AP Poke: Luden's, Horizon Focus, Rabadon's, Void Staff, Shadowflame, Zhonya's
     AP_POKE: ['6655', '4628', '3089', '3135', '4645', '3157'],
-    // AP DPS/Battle Mage: Liandry's, Rylai's, Zhonya's, Rabadon's, Void Staff, Demonic
-    AP_DPS: ['6653', '3116', '3157', '3089', '3135', '4637'],
-    // AP Battlemage: Rod of Ages, Seraph's, Rabadon's, Zhonya's, Void Staff, Banshee's
-    AP_BATTLE: ['6657', '3040', '3089', '3157', '3135', '3102'],
+    // AP DPS/Battle Mage: Liandry's, Rylai's, Zhonya's, Rabadon's, Void Staff, Blackfire Torch
+    AP_DPS: ['6653', '3116', '3157', '3089', '3135', '2503'],
+    // AP Battlemage: Rod of Ages, Archangel's (upgrades to Seraph's), Rabadon's, Zhonya's, Void Staff, Banshee's
+    AP_BATTLE: ['6657', '3003', '3089', '3157', '3135', '3102'],
     // ADC Crit: Kraken Slayer, Collector, IE, LDR, Phantom Dancer, Bloodthirster
     ADC_CRIT: ['6672', '6676', '3031', '3036', '3046', '3072'],
     // ADC On-hit: BotRK, Guinsoo's, Wit's End, Terminus, Runaan's, LDR
     ADC_ONHIT: ['3153', '3124', '3091', '3302', '3085', '3036'],
-    // Lethality: Youmuu's, Edge of Night, Opportunity, Serylda's, Hubris, Guardian Angel
-    LETHALITY: ['3142', '3814', '3172', '6694', '3176', '3026'],
+    // Lethality: Youmuu's, Edge of Night, Axiom Arc, Serylda's, Hubris, Maw of Malmortius
+    LETHALITY: ['3142', '3814', '6696', '6694', '126697', '3156'],
     // AD Bruiser: Trinity, Sterak's, Titanic Hydra, Dead Man's, Spirit Visage, Death's Dance
     AD_BRUISER: ['3078', '3053', '3748', '3742', '3065', '6333'],
     // Tank Engage: Sunfire, Thornmail, Spirit Visage, Warmog's, Force of Nature, Dead Man's
     TANK: ['3068', '3075', '3065', '3083', '4401', '3742'],
-    // AP Tank: Sunfire, Jak'Sho, Thornmail, Spirit Visage, Warmog's, Demonic
-    AP_TANK: ['3068', '6665', '3075', '3065', '3083', '4637'],
+    // AP Tank: Sunfire, Jak'Sho, Thornmail, Spirit Visage, Warmog's, Hollow Radiance
+    AP_TANK: ['3068', '6665', '3075', '3065', '3083', '6664'],
     // Enchanter Support: Moonstone, Staff of Flowing Water, Ardent, Redemption, Mikael's, Zhonya's
     ENCHANTER: ['6617', '6616', '3504', '3107', '3222', '3157'],
     // AP Assassin: Hextech Rocketbelt, Shadowflame, Rabadon's, Lich Bane, Zhonya's, Void Staff
     AP_ASSASSIN: ['3152', '4645', '3089', '3100', '3157', '3135'],
-    // AD Assassin: Profane Hydra, Youmuu's, Edge of Night, Serylda's, Opportunity, Guardian Angel
-    AD_ASSASSIN: ['6698', '3142', '3814', '6694', '3172', '3026'],
-    // Marksman Lethality: Youmuu's, Opportunity, Edge of Night, Collector, Serylda's, LDR
-    ADC_LETHALITY: ['3142', '3172', '3814', '3179', '6694', '3036'],
+    // AD Assassin: Profane Hydra, Youmuu's, Edge of Night, Serylda's, Axiom Arc, Maw of Malmortius
+    AD_ASSASSIN: ['6698', '3142', '3814', '6694', '6696', '3156'],
+    // Marksman Lethality: Youmuu's, Hubris, Edge of Night, Umbral Glaive, Serylda's, LDR
+    ADC_LETHALITY: ['3142', '126697', '3814', '3179', '6694', '3036'],
 };
 
 // Default alternative builds per archetype (used when champion has no specific overrides)
@@ -125,6 +125,7 @@ const CHAMPION_BUILDS = {
     Akali: 'AP_ASSASSIN',
     Akshan: 'ADC_CRIT',
     Alistar: 'TANK',
+    Ambessa: 'AD_BRUISER',
     Amumu: 'AP_TANK',
     Anivia: 'AP_POKE',
     Annie: 'AP_BURST',
@@ -135,7 +136,7 @@ const CHAMPION_BUILDS = {
     Azir: 'AP_DPS',
     // B
     Bard: 'ENCHANTER',
-    BelVeth: 'ADC_ONHIT',
+    Belveth: 'ADC_ONHIT',
     Blitzcrank: 'AP_TANK',
     Brand: 'AP_DPS',
     Braum: 'TANK',
@@ -199,11 +200,12 @@ const CHAMPION_BUILDS = {
     KogMaw: 'ADC_ONHIT',
     KSante: 'TANK',
     // L
-    LeBlanc: 'AP_BURST',
+    Leblanc: 'AP_BURST',
     LeeSin: 'AD_BRUISER',
     Leona: 'TANK',
     Lillia: 'AP_DPS',
     Lissandra: 'AP_BURST',
+    Locke: 'AD_ASSASSIN',
     Lucian: 'ADC_CRIT',
     Lulu: 'ENCHANTER',
     Lux: 'AP_POKE',
@@ -296,7 +298,7 @@ const CHAMPION_BUILDS = {
     Volibear: 'AP_TANK',
     // W
     Warwick: 'AD_BRUISER',
-    Wukong: 'AD_BRUISER',
+    MonkeyKing: 'AD_BRUISER',
     // X
     Xayah: 'ADC_CRIT',
     Xerath: 'AP_POKE',
@@ -305,8 +307,10 @@ const CHAMPION_BUILDS = {
     Yasuo: 'ADC_CRIT',
     Yone: 'ADC_CRIT',
     Yorick: 'AD_BRUISER',
+    Yunara: 'ADC_CRIT',
     Yuumi: 'ENCHANTER',
     // Z
+    Zaahen: 'AD_BRUISER',
     Zac: 'AP_TANK',
     Zed: 'AD_ASSASSIN',
     Zeri: 'ADC_CRIT',
@@ -333,7 +337,7 @@ const CHAMPION_SKILLS = {
     Aurora:     ['Q E W', 'Q > E > W'],
     Azir:       ['W Q E', 'W > Q > E'],
     Bard:       ['Q W E', 'Q > W > E'],
-    BelVeth:    ['E Q W', 'E > Q > W'],
+    Belveth:    ['E Q W', 'E > Q > W'],
     Blitzcrank: ['Q E W', 'Q > W > E'],
     Brand:      ['W E Q', 'W > E > Q'],
     Braum:      ['Q E W', 'Q > E > W'],
@@ -387,7 +391,7 @@ const CHAMPION_SKILLS = {
     Kled:       ['Q W E', 'Q > W > E'],
     KogMaw:     ['W Q E', 'W > Q > E'],
     KSante:     ['Q W E', 'Q > W > E'],
-    LeBlanc:    ['Q W E', 'Q > W > E'],
+    Leblanc:    ['Q W E', 'Q > W > E'],
     LeeSin:     ['Q W E', 'Q > W > E'],
     Leona:      ['E Q W', 'E > Q > W'],
     Lillia:     ['Q W E', 'Q > W > E'],
@@ -473,7 +477,7 @@ const CHAMPION_SKILLS = {
     Vladimir:   ['Q E W', 'Q > E > W'],
     Volibear:   ['Q W E', 'Q > W > E'],
     Warwick:    ['Q E W', 'Q > E > W'],
-    Wukong:     ['Q E W', 'Q > E > W'],
+    MonkeyKing: ['Q E W', 'Q > E > W'],
     Xayah:      ['Q W E', 'Q > W > E'],
     Xerath:     ['Q W E', 'Q > W > E'],
     XinZhao:    ['Q W E', 'Q > W > E'],
@@ -517,7 +521,7 @@ const CHAMPION_ROTATIONS = {
     Ezreal:      'W → Q → E → R → Q',
     Fizz:        'E → Q → W → R → E',
     Katarina:    'Q → E → W → R → Q',
-    LeBlanc:     'W → Q → E → R → Q',
+    Leblanc:     'W → Q → E → R → Q',
     Lux:         'E → Q → R → E → Q',
     Morgana:     'Q → W → E → R → Q',
     Riven:       'Q → Q → Q → E → R → W',
@@ -595,4 +599,9 @@ function getBuildByChampionKey(championKey, dataDragon) {
     return getBuilds(champ.id, dataDragon);
 }
 
-module.exports = { getBuilds, getBuildByChampionKey };
+// Rotation for a champion given its max order: hand-written if we have one, else derived
+function getRotation(championStringId, maxOrder) {
+    return CHAMPION_ROTATIONS[championStringId] || deriveRotation(maxOrder);
+}
+
+module.exports = { getBuilds, getBuildByChampionKey, getRotation };
