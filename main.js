@@ -19,6 +19,12 @@ const { BuildFetcher } = require('./src/build-fetcher');
 const { AugmentFetcher } = require('./src/augment-fetcher');
 
 const CHANGELOG = {
+    '1.0.9': [
+        'New frosted-glass look, styled after the Howling Abyss',
+        'Tier list cards are tinted with each champion\'s colours',
+        'S-tier champions glow so they stand out at a glance',
+        'Tier list cards can be opened with the keyboard',
+    ],
     '1.0.8': [
         'Fixed live tier list and builds: op.gg moved its ARAM pages, so they had stopped loading',
         'Build pick/win rates show again (were showing 0% after an op.gg layout change)',
@@ -256,7 +262,7 @@ function createWindow(port) {
     mainWindow = new BrowserWindow({
         width: 1000,
         height: 700,
-        backgroundColor: '#0f0f1a',
+        backgroundColor: '#030b12',
         title: 'ARAM Stats',
         autoHideMenuBar: true,
         webPreferences: {
