@@ -27,6 +27,12 @@
 - All stats cached to disk in `data/` directory as JSON
 - Match history uses incremental fetch — only fetches new games not already cached
 
+## Releasing
+- Push a `v*` tag matching package.json's version; `.github/workflows/release.yml` builds the NSIS installer on Windows and publishes the release
+- Release notes come from the version's `CHANGELOG` entry in main.js (`scripts/release-notes.js`)
+- Installer is named `ARAM-Stats-Setup-<version>.exe` (no spaces) so uploaded asset names match `latest.yml` for auto-update
+- `.env` is not bundled into the installer
+
 ## ARAM Queue IDs
 - 450 (standard ARAM), 2400 (alternate ARAM queue)
 

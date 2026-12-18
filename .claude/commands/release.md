@@ -1,28 +1,21 @@
 Release a new version. Argument should be the version number (e.g. "1.0.5") or bump type ("patch", "minor", "major").
 
+Releases are built and published by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed. It builds the Windows installer on a Windows runner and attaches the installer, blockmap and `latest.yml` (needed for auto-update) to a GitHub release. Nothing is built locally.
+
 Steps:
 
-1. **Kill zombie processes**: Run `taskkill //F //IM "ARAM Stats.exe"` and `taskkill //F //IM electron.exe` to prevent file locks. Ignore errors if none are running.
+1. **Determine version**: If $ARGUMENTS is "patch", "minor", or "major", calculate the next version from the current version in package.json. Otherwise use $ARGUMENTS as the literal version string.
 
-2. **Determine version**: If $ARGUMENTS is "patch", "minor", or "major", calculate the next version from the current version in package.json. Otherwise use $ARGUMENTS as the literal version string.
+2. **Check the tag is free**: `git fetch --tags` and stop if tag `v{version}` already exists.
 
-3. **Bump version**: Update `version` in both package.json and package-lock.json to the new version.
+3. **Bump version** (skip if package.json is already at that version): update `version` in both package.json and package-lock.json.
 
-4. **Review changes**: Run `git log` since the last tag to summarize what changed. Write a concise changelog.
+4. **Changelog**: Run `git log` since the last tag to see what changed. Make sure `CHANGELOG` in main.js has a `'{version}'` entry with short, user-facing bullet points (it feeds both the in-app popup and the GitHub release notes). Preview with `node scripts/release-notes.js {version}`.
 
-5. **Commit**: Stage all modified files and commit with message: `v{version}: {summary of changes}`
+5. **Commit and push**: If anything changed, commit with message `v{version}: {summary of changes}` and push to origin master.
 
-6. **Push**: Push to origin master.
+6. **Tag**: `git tag v{version}` on that commit and `git push origin v{version}`. This starts the Release workflow.
 
-7. **Create GitHub release**: Use `gh release create v{version}` with a body that includes:
-   - ## What's New section with bullet points
-   - ## Install section
-   - Note about auto-update for existing users
+7. **Watch**: Check the workflow run (Actions tab, or `gh api repos/ShayneDMuir/AramStats-Electron/actions/runs?event=push&per_page=5`). It takes a few minutes. If it fails, read the job log, fix the problem, delete the tag locally and on origin, and tag again.
 
-8. **Build installer**: Run `npm run build:installer` (NOT `npm run publish` — we upload manually).
-
-9. **Upload artifacts**: Run `gh release upload v{version}` with the installer exe and blockmap from the `dist/` folder.
-
-10. **Verify**: Run `gh release view v{version}` to confirm the release is live with assets attached.
-
-11. Report the release URL to the user.
+8. **Verify**: Confirm the release `v{version}` exists with `ARAM-Stats-Setup-{version}.exe`, its `.blockmap`, and `latest.yml` attached, then report the release URL to the user.

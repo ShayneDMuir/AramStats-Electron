@@ -27,6 +27,7 @@ const CHANGELOG = {
         'Fallback builds updated for the current patch (removed items replaced)',
         'Updated to Electron 45 and latest Express, dotenv and auto-updater',
         'App now starts even when Riot Data Dragon is unreachable, using cached champion data',
+        'Fixed auto-update downloads (the update file name didn\'t match what the updater looked for)',
         'Item data refreshes when a new patch drops instead of waiting for the cache to expire',
     ],
     '1.0.7': [
