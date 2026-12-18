@@ -4,7 +4,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const WebSocket = require('ws');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 // Auto-updater configuration
 autoUpdater.autoDownload = true;
@@ -19,6 +19,16 @@ const { BuildFetcher } = require('./src/build-fetcher');
 const { AugmentFetcher } = require('./src/augment-fetcher');
 
 const CHANGELOG = {
+    '1.0.8': [
+        'Fixed live tier list and builds: op.gg moved its ARAM pages, so they had stopped loading',
+        'Build pick/win rates show again (were showing 0% after an op.gg layout change)',
+        'Skill orders now come from live op.gg data instead of a fixed list',
+        'Fixed builds for Wukong, LeBlanc and Bel\'Veth, and added Ambessa, Locke, Yunara and Zaahen',
+        'Fallback builds updated for the current patch (removed items replaced)',
+        'Updated to Electron 45 and latest Express, dotenv and auto-updater',
+        'App now starts even when Riot Data Dragon is unreachable, using cached champion data',
+        'Item data refreshes when a new patch drops instead of waiting for the cache to expire',
+    ],
     '1.0.7': [
         'Surrender (FF) indicator on losses in match history',
         'Single Refresh Stats button in profile now refreshes both tier data and match history',
@@ -209,8 +219,13 @@ function startServer() {
 
     return new Promise(async (resolve) => {
         console.log('Loading champion data...');
-        await dataDragon.init();
-        console.log(`Loaded ${Object.keys(dataDragon.getChampionMap()).length} champions`);
+        try {
+            await dataDragon.init();
+            console.log(`Loaded ${Object.keys(dataDragon.getChampionMap()).length} champions`);
+        } catch (e) {
+            // Start anyway so the window isn't stuck blank; champion data loads on next launch
+            console.error('Failed to load champion data:', e.message);
+        }
 
         buildFetcher = new BuildFetcher(dataDragon, getBuildByChampionKey);
         console.log('Build fetcher ready (will fetch from op.gg on demand)');

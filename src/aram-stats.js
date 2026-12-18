@@ -121,7 +121,7 @@ class AramStats {
     // Fetch live ARAM tier data from op.gg
     async refreshTierData() {
         console.log('Fetching ARAM tier data from op.gg...');
-        const res = await fetch('https://www.op.gg/modes/aram', {
+        const res = await fetch('https://op.gg/lol/modes/aram', {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                 'Accept': 'text/html,application/xhtml+xml',

@@ -9,7 +9,7 @@
 
     // Champions whose primary tag doesn't reflect their actual damage type
     const AP_CHAMPIONS = new Set([
-        'Akali','Diana','Ekko','Evelynn','Fizz','Katarina','LeBlanc','Nidalee','Elise',  // AP assassins
+        'Akali','Diana','Ekko','Evelynn','Fizz','Katarina','Leblanc','Nidalee','Elise',  // AP assassins
         'Mordekaiser','Singed','Rumble','Lillia','Gwen','Sylas',                          // AP fighters
         'Amumu','Galio','Maokai','Nunu','Zac',                                            // AP tanks
     ]);
