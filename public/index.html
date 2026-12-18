@@ -9,7 +9,7 @@
 <body>
     <header>
         <div class="header-left">
-            <h1>ARAM Stats</h1>
+            <h1 class="wordmark">ARAM Stats</h1>
             <div id="connection-status" class="status disconnected">
                 <span class="dot"></span>
                 <span class="status-text">Waiting for League Client...</span>
@@ -17,8 +17,8 @@
         </div>
         <div class="header-right">
             <span id="reroll-count" class="rerolls hidden">Rerolls: 0</span>
-            <button id="profile-btn" class="btn">My Stats</button>
-            <button id="refresh-btn" class="btn">Refresh Stats</button>
+            <button id="profile-btn" class="btn">My stats</button>
+            <button id="refresh-btn" class="btn">Refresh stats</button>
         </div>
     </header>
 
@@ -32,15 +32,15 @@
         </div>
 
         <div id="champ-select-view" class="view hidden">
-            <button id="back-to-tierlist-btn" class="btn back-btn hidden">&larr; Back to Tier List</button>
+            <button id="back-to-tierlist-btn" class="btn back-btn hidden">&larr; Tier list</button>
             <div class="your-champ-section">
-                <h2>Your Champion</h2>
+                <h2>Your champion</h2>
                 <div id="your-champ" class="your-champ-card"></div>
                 <div id="build-section" class="build-section hidden">
                     <div id="build-starters" class="build-extras"></div>
                     <div class="build-augment-row">
                         <div class="build-col">
-                            <h3>Recommended Builds</h3>
+                            <h3>Builds</h3>
                             <div id="build-items" class="builds-container"></div>
                             <div id="skill-order" class="skill-order"></div>
                         </div>
@@ -49,17 +49,17 @@
                 </div>
             </div>
             <div class="bench-section">
-                <h2>Bench (Available Swaps)</h2>
+                <h2>Bench swaps</h2>
                 <div id="bench-champs" class="champion-row"></div>
             </div>
             <div class="teams-section">
                 <div class="team">
-                    <h2>Your Team</h2>
+                    <h2>Your team</h2>
                     <div id="my-team-comp" class="team-comp"></div>
                     <div id="my-team" class="champion-row"></div>
                 </div>
                 <div class="team">
-                    <h2>Enemy Team</h2>
+                    <h2>Enemy team</h2>
                     <div id="their-team-comp" class="team-comp"></div>
                     <div id="their-team" class="champion-row"></div>
                 </div>
@@ -68,7 +68,7 @@
 
         <div id="tier-list-view" class="view hidden">
             <div class="tier-toolbar">
-                <div class="tier-filters">
+                <div class="tier-filters segmented" role="group" aria-label="Filter by tier">
                     <button class="tier-btn active" data-tier="all">All</button>
                     <button class="tier-btn" data-tier="S">S</button>
                     <button class="tier-btn" data-tier="A">A</button>
@@ -77,17 +77,19 @@
                     <button class="tier-btn" data-tier="D">D</button>
                 </div>
                 <div class="sort-filters">
-                    <span class="sort-label">Sort:</span>
-                    <button class="sort-btn active" data-sort="winRate">Win Rate</button>
-                    <button class="sort-btn" data-sort="pickRate">Pick Rate</button>
-                    <button class="sort-btn" data-sort="name">Name</button>
+                    <span class="sort-label">Sort by</span>
+                    <div class="segmented" role="group" aria-label="Sort champions">
+                        <button class="sort-btn active" data-sort="winRate">Win rate</button>
+                        <button class="sort-btn" data-sort="pickRate">Pick rate</button>
+                        <button class="sort-btn" data-sort="name">Name</button>
+                    </div>
                 </div>
             </div>
             <div id="tier-list" class="tier-grid"></div>
         </div>
 
         <div id="profile-view" class="view hidden">
-            <button id="profile-back-btn" class="btn back-btn">&larr; Back to Tier List</button>
+            <button id="profile-back-btn" class="btn back-btn">&larr; Tier list</button>
             <div id="profile-header" class="profile-header"></div>
             <div id="profile-summary" class="profile-summary"></div>
             <div id="profile-champions" class="profile-champions"></div>
@@ -95,13 +97,13 @@
         </div>
 
         <div id="champ-detail-view" class="view hidden">
-            <button id="back-btn" class="btn back-btn">&larr; Back to Tier List</button>
+            <button id="back-btn" class="btn back-btn">&larr; Tier list</button>
             <div id="detail-champ" class="detail-champ"></div>
             <div id="detail-build" class="detail-build">
                 <div id="detail-starters" class="build-extras"></div>
                 <div class="build-augment-row">
                     <div class="build-col">
-                        <h3>Recommended Builds</h3>
+                        <h3>Builds</h3>
                         <div id="detail-build-items" class="builds-container"></div>
                         <div id="detail-skill-order" class="skill-order"></div>
                     </div>
@@ -112,15 +114,15 @@
 
         <div id="loading-view" class="view">
             <div class="loading-spinner"></div>
-            <p>Loading champion data...</p>
+            <p>Loading champion data…</p>
         </div>
     </main>
 
     <div id="changelog-modal" class="changelog-overlay" style="display:none;">
         <div class="changelog-modal">
-            <h2>What's New in v<span id="changelog-version"></span></h2>
+            <h2>What's new in v<span id="changelog-version"></span></h2>
             <ul id="changelog-notes"></ul>
-            <button id="changelog-close" class="btn">Got it</button>
+            <button id="changelog-close" class="btn btn-primary">Got it</button>
         </div>
     </div>
 

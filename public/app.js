@@ -157,6 +157,7 @@ function createChampionCard(championId, opts = {}) {
 
     const tier = getTierInfo(championId);
     const tierClass = `tier-${tier.tier.toLowerCase()}`;
+    card.style.setProperty('--art', `url("${champ.icon}")`);
 
     card.innerHTML = `
         <img src="${champ.icon}" alt="${champ.name}" loading="lazy">
@@ -242,7 +243,7 @@ function renderSkillOrder(container, skillOrder, rotation) {
     if (rotation) {
         rotHtml = rotation.split(' → ').map(part => {
             const p = part.trim();
-            return ['Q', 'W', 'E', 'R'].includes(p) ? makeKey(p) : `<span class="skill-arrow" style="font-style:italic;opacity:0.6;">${p}</span>`;
+            return ['Q', 'W', 'E', 'R'].includes(p) ? makeKey(p) : `<span class="skill-arrow skill-note">${p}</span>`;
         }).join(makeArrow());
     }
 
@@ -252,7 +253,7 @@ function renderSkillOrder(container, skillOrder, rotation) {
             <div class="skill-sequence">${first3}</div>
         </div>
         <div>
-            <span class="skill-label">Max Order</span>
+            <span class="skill-label">Max order</span>
             <div class="skill-sequence">${maxParts}</div>
         </div>
         ${rotation ? `<div>
@@ -332,18 +333,19 @@ async function showChampDetail(championId) {
     const tier = getTierInfo(championId);
     const tierClass = `tier-${tier.tier.toLowerCase()}`;
 
+    detailChampEl.style.setProperty('--art', `url("${champ.icon}")`);
     detailChampEl.innerHTML = `
         <img src="${champ.icon}" alt="${champ.name}">
         <div>
             <div class="detail-name">${champ.name}</div>
             <div class="detail-wr ${tierClass}">
                 <span class="tier-badge ${tierClass}">${tier.tier} Tier</span>
-                ${tier.winRate}% Win Rate &middot; ${tier.pickRate}% Pick Rate
+                <span class="detail-stat"><b>${tier.winRate}%</b> win rate</span><span class="detail-stat"><b>${tier.pickRate}%</b> pick rate</span>
             </div>
         </div>
     `;
 
-    detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading builds...</div>';
+    detailBuildItemsEl.innerHTML = '<div class="empty-note">Loading builds…</div>';
     document.getElementById('detail-starters').innerHTML = '';
     document.getElementById('detail-augments').innerHTML = '';
     showView('champ-detail');
@@ -355,7 +357,7 @@ async function showChampDetail(championId) {
         renderBuildsInto(detailBuildItemsEl, data.builds, data.starters, data.boots);
         renderSkillOrder(document.getElementById('detail-skill-order'), data.skillOrder, data.rotation);
     } catch (e) {
-        detailBuildItemsEl.innerHTML = '<div style="color:#666;font-size:13px;">Could not load builds</div>';
+        detailBuildItemsEl.innerHTML = '<div class="empty-note">Couldn\'t load builds. Check your connection, then open this champion again.</div>';
     }
 
     // Fetch augments
@@ -377,7 +379,7 @@ function renderAugments(container, augments) {
         { key: 'silver', label: 'Silver', colorClass: 'augment-silver' },
     ];
 
-    let html = '<h3>Best Augments</h3><div class="augments-grid">';
+    let html = '<h3>Best augments</h3><div class="augments-grid">';
 
     for (const tier of tiers) {
         const items = augments[tier.key];
@@ -459,6 +461,7 @@ function renderChampSelect(session) {
     const yourTier = getTierInfo(yourChampId);
 
     yourChampEl.innerHTML = '';
+    yourChampEl.style.setProperty('--art', yourChamp && yourChampId !== 0 ? `url("${yourChamp.icon}")` : 'none');
     if (yourChamp && yourChampId !== 0) {
         const tierClass = `tier-${yourTier.tier.toLowerCase()}`;
         yourChampEl.innerHTML = `
@@ -467,7 +470,7 @@ function renderChampSelect(session) {
                 <div class="champ-name">${yourChamp.name}</div>
                 <div class="champ-wr ${tierClass}">
                     <span class="tier-badge ${tierClass}">${yourTier.tier} Tier</span>
-                    ${yourTier.winRate}% WR &middot; ${yourTier.pickRate}% Pick
+                    <span class="detail-stat"><b>${yourTier.winRate}%</b> win rate</span><span class="detail-stat"><b>${yourTier.pickRate}%</b> pick rate</span>
                 </div>
             </div>
         `;
@@ -496,7 +499,7 @@ function renderChampSelect(session) {
             benchChampsEl.appendChild(card);
         }
     } else {
-        benchChampsEl.innerHTML = '<div style="color:#666; font-size:13px;">No bench champions yet</div>';
+        benchChampsEl.innerHTML = '<div class="empty-note">No bench champions yet</div>';
     }
 
     // Rerolls
@@ -521,7 +524,7 @@ function renderChampSelect(session) {
             theirTeamEl.appendChild(createChampionCard(player.championId));
         }
     } else {
-        theirTeamEl.innerHTML = '<div style="color:#666; font-size:13px;">Not visible yet</div>';
+        theirTeamEl.innerHTML = '<div class="empty-note">Enemy picks stay hidden until the game loads</div>';
     }
 
     // Team composition summaries
@@ -551,6 +554,9 @@ function renderTierList() {
         if (currentFilter !== 'all' && entry.tier?.tier !== currentFilter) continue;
         const card = document.createElement('div');
         card.className = 'champion-card';
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.style.setProperty('--art', `url("${entry.champion.icon}")`);
         const tierClass = `tier-${(entry.tier?.tier || 'b').toLowerCase()}`;
         card.innerHTML = `
             <img src="${entry.champion.icon}" alt="${entry.champion.name}" loading="lazy">
@@ -560,6 +566,9 @@ function renderTierList() {
             <div class="pick-rate">${entry.tier?.pickRate || 0}% pick</div>
         `;
         card.addEventListener('click', () => showChampDetail(parseInt(entry.id)));
+        card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showChampDetail(parseInt(entry.id)); }
+        });
         tierListEl.appendChild(card);
     }
 }
@@ -575,7 +584,7 @@ refreshBtn.addEventListener('click', async () => {
         allTiersCache = await res.json();
         renderTierList();
     } catch (e) { console.error('Refresh failed:', e); }
-    refreshBtn.textContent = 'Refresh Stats';
+    refreshBtn.textContent = 'Refresh stats';
     refreshBtn.disabled = false;
 });
 
@@ -614,20 +623,20 @@ async function showProfile() {
     const summaryEl = document.getElementById('profile-summary');
     const champsEl = document.getElementById('profile-champions');
 
-    headerEl.innerHTML = '<h2>My ARAM Stats</h2>';
+    headerEl.innerHTML = '<h2>My ARAM stats</h2>';
     summaryEl.innerHTML = '';
-    champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Loading stats...</div>';
+    champsEl.innerHTML = '<div class="empty-note">Loading stats…</div>';
 
     try {
         const res = await fetch('/api/profile');
         const data = await res.json();
 
         if (!data.stats || Object.keys(data.stats).length === 0) {
-            champsEl.innerHTML = `<div style="color:#666;font-size:13px;">No personal stats yet. Connect to League Client to fetch your match history.</div>
-                <button id="profile-fetch-btn" class="btn" style="margin-top:12px;">Fetch My Stats</button>`;
+            champsEl.innerHTML = `<div class="empty-note">No games yet. Open the League Client, then load your ARAM history.</div>
+                <button id="profile-fetch-btn" class="btn btn-primary empty-action">Load my games</button>`;
             const fetchBtn = document.getElementById('profile-fetch-btn');
             if (fetchBtn) fetchBtn.addEventListener('click', async () => {
-                fetchBtn.textContent = 'Fetching...';
+                fetchBtn.textContent = 'Loading…';
                 fetchBtn.disabled = true;
                 await fetch('/api/profile/refresh', { method: 'POST' });
                 showProfile();
@@ -658,7 +667,7 @@ async function showProfile() {
         const podiumRanks = top3.length >= 2 ? [2, 1, 3] : [1, 2, 3];
 
         const top3Html = top3.length > 0 ? `<div class="profile-top3">
-            <span class="top3-label">Top Champions</span>
+            <span class="top3-label">Top champions</span>
             <div class="podium">${podiumOrder.map(([champId, s], i) => {
                 const rank = podiumRanks[i];
                 const champ = champions[champId];
@@ -674,7 +683,7 @@ async function showProfile() {
             }).join('')}</div>
         </div>` : '';
 
-        headerEl.innerHTML = `${iconHtml}<h2>${name === 'My' ? 'My' : name + "'s"} ARAM Stats</h2>${top3Html}`;
+        headerEl.innerHTML = `${iconHtml}<h2>${name === 'My' ? 'My' : name + "'s"} ARAM stats</h2>${top3Html}`;
 
         // Overall summary (exclude remakes)
         const history = data.matchHistory || [];
@@ -689,7 +698,7 @@ async function showProfile() {
 
         summaryEl.innerHTML = `
             <div class="profile-stat"><span class="profile-stat-value">${totalGames}</span><span class="profile-stat-label">Games</span></div>
-            <div class="profile-stat"><span class="profile-stat-value">${overallWr}%</span><span class="profile-stat-label">Win Rate</span></div>
+            <div class="profile-stat"><span class="profile-stat-value">${overallWr}%</span><span class="profile-stat-label">Win rate</span></div>
             <div class="profile-stat"><span class="profile-stat-value">${statEntries.length}</span><span class="profile-stat-label">Champions</span></div>
         `;
 
@@ -724,9 +733,9 @@ async function showProfile() {
             const cols = [
                 { key: 'name', label: 'Champion' },
                 { key: 'games', label: 'Games' },
-                { key: 'winRate', label: 'Win Rate' },
+                { key: 'winRate', label: 'Win rate' },
                 { key: 'kda', label: 'KDA' },
-                { key: 'avgDamage', label: 'Avg Dmg' },
+                { key: 'avgDamage', label: 'Avg damage' },
                 { key: 'avgGradeNum', label: 'Grade' },
             ];
             const arrow = (key) => sortCol === key ? (sortAsc ? ' &#9650;' : ' &#9660;') : '';
@@ -734,7 +743,7 @@ async function showProfile() {
             let html = `<div class="collapsible-section">
                 <div class="collapsible-header" data-target="champs-body">
                     <span class="collapse-arrow">&#9660;</span>
-                    <h2>Champion Stats</h2>
+                    <h2>Champion stats</h2>
                     <span class="section-count">${sorted.length}</span>
                 </div>
                 <div class="collapsible-body" id="champs-body">
@@ -796,7 +805,7 @@ async function showProfile() {
             let matchHtml = `<div class="collapsible-section">
                 <div class="collapsible-header" data-target="matches-body">
                     <span class="collapse-arrow">&#9660;</span>
-                    <h2>Recent Games</h2>
+                    <h2>Recent games</h2>
                     <span class="section-count">${history.length}</span>
                 </div>
                 <div class="collapsible-body" id="matches-body"><div class="scrollable-content">`;
@@ -841,7 +850,7 @@ async function showProfile() {
         }
     } catch (e) {
         console.error('Failed to load profile:', e);
-        champsEl.innerHTML = '<div style="color:#666;font-size:13px;">Failed to load stats</div>';
+        champsEl.innerHTML = '<div class="empty-note">Couldn\'t load your stats. Make sure the League Client is open, then try again.</div>';
     }
 }
 

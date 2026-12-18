@@ -1,6 +1,6 @@
 {
   "name": "aram-stats",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "ARAM champion stats with auto champ select detection",
   "main": "main.js",
   "author": "shayn",
