@@ -45,14 +45,14 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ARAM-Stats-Setup-${version}.${ext}"
     },
     "files": [
       "main.js",
       "src/**/*",
       "public/**/*",
-      "data/**/*",
-      ".env"
+      "data/**/*"
     ],
     "extraResources": [
       "data"
