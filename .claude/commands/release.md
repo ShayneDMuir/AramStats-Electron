@@ -14,7 +14,7 @@ Steps:
 
 5. **Commit and push**: If anything changed, commit with message `v{version}: {summary of changes}` and push to origin master.
 
-6. **Tag**: `git tag v{version}` on that commit and `git push origin v{version}`. This starts the Release workflow.
+6. **Start the release**: `git tag v{version}` on that commit and `git push origin v{version}`. If tags can't be pushed from here, the user can instead click Actions → Release → Run workflow on GitHub, which creates the tag itself.
 
 7. **Watch**: Check the workflow run (Actions tab, or `gh api repos/ShayneDMuir/AramStats-Electron/actions/runs?event=push&per_page=5`). It takes a few minutes. If it fails, read the job log, fix the problem, delete the tag locally and on origin, and tag again.
 

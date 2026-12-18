@@ -1,12 +1,15 @@
-# Builds the Windows installer and publishes a GitHub release when a version tag is pushed.
-# Release with:  git tag v1.2.3 && git push origin v1.2.3
-# The tag must match "version" in package.json, and main.js must have a CHANGELOG entry for it.
+# Builds the Windows installer and publishes a GitHub release for the version in package.json.
+# Release either way:
+#   - GitHub: Actions tab -> Release -> Run workflow (creates the v<version> tag from master)
+#   - git:    git tag v1.2.3 && git push origin v1.2.3 (tag must match package.json)
+# main.js must have a CHANGELOG entry for the version.
 
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -29,14 +32,23 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check tag matches package.json
+      - name: Work out version and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
-          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+          TAG="v${VERSION}"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION}"
+              exit 1
+            fi
+          elif gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release ${TAG} already exists. Bump the version in package.json first."
             exit 1
           fi
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
 
       - name: Write release notes
         run: node scripts/release-notes.js "$VERSION" > release-notes.md
@@ -51,8 +63,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Upload names must match latest.yml exactly, or auto-update downloads fail
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
+          # --target creates the tag at this commit when it doesn't exist yet (Run workflow button)
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --notes-file release-notes.md \
             "dist/ARAM-Stats-Setup-${VERSION}.exe" \
             "dist/ARAM-Stats-Setup-${VERSION}.exe.blockmap" \
